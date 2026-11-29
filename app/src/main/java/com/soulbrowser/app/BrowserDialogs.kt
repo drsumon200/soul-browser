@@ -1,62 +1,36 @@
 package com.soulbrowser.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DesktopWindows
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.SaveAlt
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.VerticalSplit
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val DialogPanel = SoulColors.Panel
-private val DialogAccent = SoulColors.Lavender
-private val DialogMuted = SoulColors.Muted
-private val DialogText = SoulColors.Text
+private val DialogPanel get() = SoulColors.Panel
+private val DialogPanel2 get() = SoulColors.Panel2
+private val DialogBorder get() = SoulColors.Border
+private val DialogAccent get() = SoulColors.Lavender
+private val DialogMuted get() = SoulColors.Muted
+private val DialogText get() = SoulColors.Text
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserMoreMenuDialog(
     isDarkMode: Boolean = true,
@@ -64,6 +38,35 @@ fun BrowserMoreMenuDialog(
     isDesktopMode: Boolean,
     isCompactMode: Boolean,
     hasActivePage: Boolean,
+    isBookmarked: Boolean = false,
+    canGoForward: Boolean = false,
+    isLoading: Boolean = false,
+    isSplitScreen: Boolean = false,
+    currentUrl: String = "",
+    activeWorkspaceName: String = "",
+    activeContainerName: String = "",
+    activeContainerColor: Long = 0xFFA855F7,
+    userAgentLabel: String = "Soul Mobile",
+    tabCount: Int = 1,
+    bookmarkCount: Int = 0,
+    downloadCount: Int = 0,
+    unreadReadingCount: Int = 0,
+    trackersBlockedCount: Int = 0,
+    offlineCount: Int = 0,
+    onNewTab: () -> Unit = {},
+    onNewPrivateTab: () -> Unit = {},
+    onOpenTabs: () -> Unit = {},
+    onGoForward: () -> Unit = {},
+    onToggleBookmark: () -> Unit = {},
+    onReloadOrStop: () -> Unit = {},
+    onSaveToReadingList: () -> Unit = {},
+    onTranslatePage: () -> Unit = {},
+    onTakeScreenshot: () -> Unit = {},
+    onReadAloud: () -> Unit = {},
+    onOpenOfflinePages: () -> Unit = {},
+    onOpenUserAgent: () -> Unit = {},
+    onOpenCustomSearch: () -> Unit = {},
+    onOpenClearData: () -> Unit = {},
     onToggleDesktopMode: () -> Unit,
     onToggleCompactMode: () -> Unit,
     onFindInPage: () -> Unit,
@@ -87,51 +90,399 @@ fun BrowserMoreMenuDialog(
     onSplitScreen: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = DialogPanel,
-        title = { Text("Browser menu", color = DialogText, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
-        text = {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
-                item {
-                    MenuRow(Icons.Default.Bookmark, "Bookmarks", true) { onOpenBookmarks(); onDismiss() }
-                    MenuRow(Icons.Default.History, "History", true) { onOpenHistory(); onDismiss() }
-                    MenuRow(Icons.Default.Download, "Downloads", true) { onOpenDownloads(); onDismiss() }
-                    MenuRow(Icons.Default.MenuBook, "Reading list", true) { onOpenReadingList(); onDismiss() }
-                    MenuRow(Icons.Default.Workspaces, "Workspaces", true) { onOpenWorkspaces(); onDismiss() }
-                    MenuRow(Icons.Default.Layers, "Containers", true) { onOpenContainers(); onDismiss() }
-                    MenuRow(Icons.Default.Extension, "Extensions", true) { onOpenExtensions(); onDismiss() }
-                    MenuRow(Icons.Default.Shield, "Privacy shield & stats", true) { onOpenPrivacyShield(); onDismiss() }
-                    MenuRow(Icons.Default.AutoStories, "Reader mode", hasActivePage) { onReaderMode(); onDismiss() }
-                    MenuRow(Icons.Default.Language, "Translate page", hasActivePage) { onTranslate(); onDismiss() }
-                    MenuRow(Icons.Default.PhotoCamera, "Screenshot", hasActivePage) { onScreenshot(); onDismiss() }
-                    MenuRow(Icons.Default.VerticalSplit, "Split screen view", hasActivePage) { onSplitScreen(); onDismiss() }
-                    MenuRow(Icons.Default.QrCode, "Share visual QR card", hasActivePage) { onOpenShareCard(); onDismiss() }
-                    MenuRow(Icons.Default.SaveAlt, "Save page offline", hasActivePage) { onSaveOffline(); onDismiss() }
-                    MenuRow(Icons.Default.Code, "View page source", hasActivePage) { onViewSource(); onDismiss() }
-                    MenuRow(Icons.Default.DesktopWindows, if (isDesktopMode) "Switch to mobile site" else "Request desktop site", hasActivePage) { onToggleDesktopMode(); onDismiss() }
-                    MenuRow(Icons.Default.Fullscreen, if (isCompactMode) "Disable compact mode" else "Enable compact mode", true) { onToggleCompactMode(); onDismiss() }
-                    MenuRow(Icons.Default.Search, "Find in page", hasActivePage) { onFindInPage(); onDismiss() }
-                    MenuRow(Icons.Default.Share, "Share page", hasActivePage) { onShare(); onDismiss() }
-                    MenuRow(Icons.Default.ContentCopy, "Copy link", hasActivePage) { onCopyUrl(); onDismiss() }
-                    MenuRow(if (isDarkMode) Icons.Default.LightMode else Icons.Default.DarkMode, if (isDarkMode) "Switch to light theme" else "Switch to dark purple theme", true) { onToggleDarkMode(); onDismiss() }
-                    MenuRow(Icons.Default.Settings, "Settings", true) { onOpenSettings(); onDismiss() }
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .width(42.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(DialogBorder)
+            )
+        }
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 22.dp)
+        ) {
+            // Top 5 Quick-Action Icon Strip (Chrome / Brave standard)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(DialogPanel2)
+                    .border(1.dp, DialogBorder, RoundedCornerShape(16.dp))
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                QuickMenuAction(
+                    icon = Icons.AutoMirrored.Filled.ArrowForward,
+                    label = "Forward",
+                    enabled = canGoForward,
+                    tint = if (canGoForward) DialogText else DialogMuted.copy(alpha = 0.35f)
+                ) { onGoForward(); onDismiss() }
+
+                QuickMenuAction(
+                    icon = if (isBookmarked) Icons.Default.Star else Icons.Default.StarBorder,
+                    label = if (isBookmarked) "Saved" else "Bookmark",
+                    enabled = hasActivePage,
+                    tint = if (isBookmarked) SoulColors.Amber else if (hasActivePage) DialogText else DialogMuted.copy(alpha = 0.35f)
+                ) { onToggleBookmark(); onDismiss() }
+
+                QuickMenuAction(
+                    icon = Icons.Default.SaveAlt,
+                    label = "Save Page",
+                    enabled = hasActivePage,
+                    tint = if (hasActivePage) DialogText else DialogMuted.copy(alpha = 0.35f)
+                ) { onSaveOffline(); onDismiss() }
+
+                QuickMenuAction(
+                    icon = Icons.Default.Share,
+                    label = "Share",
+                    enabled = hasActivePage,
+                    tint = if (hasActivePage) DialogText else DialogMuted.copy(alpha = 0.35f)
+                ) { onShare(); onDismiss() }
+
+                QuickMenuAction(
+                    icon = if (isLoading) Icons.Default.Close else Icons.Default.Refresh,
+                    label = if (isLoading) "Stop" else "Reload",
+                    enabled = hasActivePage,
+                    tint = if (hasActivePage) DialogAccent else DialogMuted.copy(alpha = 0.35f)
+                ) { onReloadOrStop(); onDismiss() }
+            }
+
+            if (hasActivePage) {
+                val host = extractDisplayHost(currentUrl).ifBlank { currentUrl }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp, bottom = 2.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(DialogPanel2)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        if (isHttpsUrl(currentUrl)) Icons.Default.Lock else Icons.Default.Public,
+                        contentDescription = null,
+                        tint = if (isHttpsUrl(currentUrl)) SoulColors.Mint else SoulColors.Amber,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        host,
+                        color = DialogText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = { onCopyUrl(); onDismiss() },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.height(26.dp)
+                    ) {
+                        Text("Copy URL", color = DialogAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close", color = DialogAccent) } }
+
+            Spacer(Modifier.height(8.dp))
+
+            LazyColumn(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+            ) {
+                // SECTION 1: TABS & QUICK START
+                item {
+                    MenuSectionLabel("Tabs & Reading")
+                    MenuRow(Icons.Default.Add, "New tab", true) { onNewTab(); onDismiss() }
+                    MenuRow(Icons.Default.VisibilityOff, "New private tab", true, accentOverride = SoulColors.Rose) {
+                        onNewPrivateTab(); onDismiss()
+                    }
+                    MenuRow(
+                        Icons.Default.GridView,
+                        "All open tabs",
+                        true,
+                        badge = "$tabCount"
+                    ) { onOpenTabs(); onDismiss() }
+                    MenuRow(
+                        Icons.Default.Bookmark,
+                        "Add to reading list",
+                        hasActivePage,
+                        badge = if (hasActivePage) "+1" else null
+                    ) { onSaveToReadingList(); onDismiss() }
+                }
+
+                // SECTION 2: LIBRARY & SPACES
+                item {
+                    MenuDivider()
+                    MenuSectionLabel("Library & Spaces")
+                    MenuRow(
+                        Icons.Default.Star,
+                        "Bookmarks",
+                        true,
+                        badge = if (bookmarkCount > 0) "$bookmarkCount" else null
+                    ) { onOpenBookmarks(); onDismiss() }
+                    MenuRow(Icons.Default.History, "History", true) { onOpenHistory(); onDismiss() }
+                    MenuRow(
+                        Icons.Default.Download,
+                        "Downloads",
+                        true,
+                        badge = if (downloadCount > 0) "$downloadCount" else null
+                    ) { onOpenDownloads(); onDismiss() }
+                    MenuRow(
+                        Icons.Default.MenuBook,
+                        "Reading list",
+                        true,
+                        badge = if (unreadReadingCount > 0) "$unreadReadingCount unread" else null
+                    ) { onOpenReadingList(); onDismiss() }
+                    MenuRow(
+                        Icons.Default.FolderOpen,
+                        "Offline saved pages",
+                        true,
+                        badge = if (offlineCount > 0) "$offlineCount" else null
+                    ) { onOpenOfflinePages(); onDismiss() }
+                    MenuRow(
+                        Icons.Default.Workspaces,
+                        "Workspaces",
+                        true,
+                        badge = activeWorkspaceName.takeIf { it.isNotBlank() }
+                    ) { onOpenWorkspaces(); onDismiss() }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenContainers(); onDismiss() }
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Layers, "Containers", tint = DialogAccent, modifier = Modifier.size(21.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Text("Containers", color = DialogText, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        if (activeContainerName.isNotBlank()) {
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(DialogPanel2)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(activeContainerColor))
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(activeContainerName, color = DialogMuted, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+
+                // SECTION 3: PAGE TOOLS & MEDIA
+                item {
+                    MenuDivider()
+                    MenuSectionLabel("Page Tools & Media")
+                    MenuRow(Icons.Default.Search, "Find in page", hasActivePage) { onFindInPage(); onDismiss() }
+                    MenuRow(Icons.Default.AutoStories, "Reader mode", hasActivePage) { onReaderMode(); onDismiss() }
+                    MenuRow(Icons.Default.VolumeUp, "Read page aloud (TTS)", hasActivePage) { onReadAloud(); onDismiss() }
+                    MenuRow(Icons.Default.Translate, "Translate page", hasActivePage) { onTranslatePage(); onDismiss() }
+                    MenuRow(Icons.Default.PhotoCamera, "Capture page screenshot", hasActivePage) { onTakeScreenshot(); onDismiss() }
+                    MenuSwitchRow(
+                        icon = Icons.Default.DesktopWindows,
+                        label = "Desktop site",
+                        checked = isDesktopMode,
+                        enabled = hasActivePage,
+                        onToggle = { onToggleDesktopMode(); onDismiss() }
+                    )
+                    MenuRow(
+                        Icons.Default.Public,
+                        "User-Agent profile",
+                        true,
+                        badge = userAgentLabel
+                    ) { onOpenUserAgent(); onDismiss() }
+                    MenuRow(
+                        Icons.Default.VerticalSplit,
+                        if (isSplitScreen) "Close split screen" else "Split screen view",
+                        isSplitScreen || tabCount >= 2
+                    ) { onSplitScreen(); onDismiss() }
+                    MenuRow(Icons.Default.QrCode, "Share visual QR card", hasActivePage) { onOpenShareCard(); onDismiss() }
+                    MenuRow(Icons.Default.Code, "View page source", hasActivePage) { onViewSource(); onDismiss() }
+                }
+
+                // SECTION 4: PRIVACY, APPEARANCE & SETTINGS
+                item {
+                    MenuDivider()
+                    MenuSectionLabel("Privacy, Appearance & Settings")
+                    MenuRow(
+                        Icons.Default.Shield,
+                        "Privacy shield & adblock",
+                        true,
+                        badge = "$trackersBlockedCount blocked",
+                        accentOverride = SoulColors.Mint
+                    ) { onOpenPrivacyShield(); onDismiss() }
+                    MenuRow(
+                        Icons.Default.DeleteOutline,
+                        "Clear browsing data",
+                        true,
+                        accentOverride = SoulColors.Rose
+                    ) { onOpenClearData(); onDismiss() }
+                    MenuSwitchRow(
+                        icon = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
+                        label = if (isDarkMode) "Dark Purple theme" else "Light Zen theme",
+                        checked = isDarkMode,
+                        enabled = true,
+                        onToggle = { onToggleDarkMode() }
+                    )
+                    MenuSwitchRow(
+                        icon = Icons.Default.Fullscreen,
+                        label = "Compact toolbars",
+                        checked = isCompactMode,
+                        enabled = true,
+                        onToggle = { onToggleCompactMode() }
+                    )
+                    MenuRow(Icons.Default.Tune, "Custom search bangs", true) { onOpenCustomSearch(); onDismiss() }
+                    MenuRow(Icons.Default.Settings, "All settings", true) { onOpenSettings(); onDismiss() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickMenuAction(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.height(3.dp))
+        Text(
+            label,
+            color = if (enabled) DialogMuted else DialogMuted.copy(alpha = 0.35f),
+            fontSize = 10.sp,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun MenuSectionLabel(title: String) {
+    Text(
+        title.uppercase(),
+        color = DialogAccent,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp)
     )
 }
 
 @Composable
-private fun MenuRow(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun MenuDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(vertical = 6.dp),
+        thickness = 1.dp,
+        color = DialogBorder
+    )
+}
+
+@Composable
+private fun MenuRow(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    badge: String? = null,
+    accentOverride: Color? = null,
+    onClick: () -> Unit
+) {
+    val iconTint = when {
+        !enabled -> DialogMuted.copy(alpha = 0.35f)
+        accentOverride != null -> accentOverride
+        else -> DialogAccent
+    }
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(vertical = 10.dp),
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = label, tint = if (enabled) DialogAccent else DialogMuted.copy(alpha = 0.4f))
-        Spacer(Modifier.width(12.dp))
-        Text(label, color = if (enabled) DialogText else DialogMuted.copy(alpha = 0.4f), fontSize = 14.sp)
+        Icon(icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(
+            label,
+            color = if (enabled) DialogText else DialogMuted.copy(alpha = 0.4f),
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f)
+        )
+        if (!badge.isNullOrBlank()) {
+            Text(
+                badge,
+                color = DialogMuted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(DialogPanel2)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MenuSwitchRow(
+    icon: ImageVector,
+    label: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onToggle)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (enabled) DialogAccent else DialogMuted.copy(alpha = 0.35f),
+            modifier = Modifier.size(21.dp)
+        )
+        Spacer(Modifier.width(14.dp))
+        Text(
+            label,
+            color = if (enabled) DialogText else DialogMuted.copy(alpha = 0.4f),
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = { onToggle() }
+        )
     }
 }
 
@@ -149,10 +500,12 @@ fun BrowserHistoryDialog(
             it.title.contains(filter, true) || it.url.contains(filter, true)
         }
     }
+    val grouped = remember(filtered) { HistoryGroupedTimeline.groupByPeriod(filtered) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DialogPanel,
-        title = { Text("History", color = DialogText, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+        title = { Text("History", color = DialogText, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.fillMaxWidth()) {
                 OutlinedTextField(
@@ -166,17 +519,45 @@ fun BrowserHistoryDialog(
                 if (filtered.isEmpty()) {
                     Text("No history entries.", color = DialogMuted, fontSize = 13.sp)
                 } else {
-                    LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                        items(filtered, key = { it.url }) { entry ->
-                            Row(
-                                Modifier.fillMaxWidth().clickable { onOpenUrl(entry.url); onDismiss() }.padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(entry.title, color = DialogText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(entry.url, color = DialogMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                        grouped.forEach { (period, itemsInPeriod) ->
+                            item(key = "hdr_$period") {
+                                Text(
+                                    period,
+                                    color = DialogAccent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                                )
+                            }
+                            items(itemsInPeriod, key = { it.url }) { entry ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenUrl(entry.url); onDismiss() }
+                                        .padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            entry.title,
+                                            color = DialogText,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            entry.url,
+                                            color = DialogMuted,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(onClick = { onDeleteEntry(entry.url) }, modifier = Modifier.size(30.dp)) {
+                                        Icon(Icons.Default.Close, "Remove", tint = DialogMuted, modifier = Modifier.size(16.dp))
+                                    }
                                 }
-                                TextButton(onClick = { onDeleteEntry(entry.url) }) { Text("Remove") }
                             }
                         }
                     }
@@ -194,63 +575,121 @@ fun BrowserHistoryDialog(
 fun BrowserSettingsDialog(
     settings: BrowserSettings,
     onUpdate: (BrowserSettings) -> Unit,
+    onOpenCustomSearch: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DialogPanel,
-        title = { Text("Settings", color = DialogText, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+        title = { Text("Settings", color = DialogText, fontWeight = FontWeight.Bold) },
         text = {
-            LazyColumn(Modifier.heightIn(max = 380.dp)) {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 item {
-                    Text("Search engine", color = DialogAccent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text("Search engine", color = DialogAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                 }
                 items(SearchEngine.entries) { engine ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { onUpdate(settings.copy(searchEngine = engine)) }.padding(vertical = 6.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onUpdate(settings.copy(searchEngine = engine)) }
+                            .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = settings.searchEngine == engine, onClick = { onUpdate(settings.copy(searchEngine = engine)) })
+                        RadioButton(
+                            selected = settings.searchEngine == engine,
+                            onClick = { onUpdate(settings.copy(searchEngine = engine)) }
+                        )
                         Spacer(Modifier.width(8.dp))
                         Text(engine.label, color = DialogText, fontSize = 14.sp)
                     }
                 }
                 item {
-                    Spacer(Modifier.height(10.dp))
-                    SettingsToggleRow("Dark Purple Theme", "Toggle between Dark Cosmic Purple and Light Zen theme", settings.isDarkMode) {
+                    TextButton(onClick = { onOpenCustomSearch(); onDismiss() }) {
+                        Text("+ Manage custom search bangs", color = DialogAccent, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    SettingsToggleRow(
+                        "Dark Purple Theme",
+                        "Switch between Dark Cosmic Purple and Light Zen",
+                        settings.isDarkMode
+                    ) {
                         onUpdate(settings.copy(isDarkMode = it))
                     }
-                    SettingsToggleRow("Zen compact mode", "Hide top title bar while browsing", settings.compactMode) {
+                    SettingsToggleRow(
+                        "Zen compact mode",
+                        "Slimmer top and bottom browser toolbars",
+                        settings.compactMode
+                    ) {
                         onUpdate(settings.copy(compactMode = it))
                     }
-                    SettingsToggleRow("Edge swipe navigation", "Swipe from left/right edges to navigate back/forward", settings.edgeGesturesEnabled) {
-                        onUpdate(settings.copy(edgeGesturesEnabled = it))
+                    SettingsToggleRow(
+                        "Volume keys scroll page",
+                        "Use hardware volume up/down to scroll articles",
+                        settings.volumeKeyScroll
+                    ) {
+                        onUpdate(settings.copy(volumeKeyScroll = it))
                     }
-                    SettingsToggleRow("One-handed reachability", "Pull viewport down for easy one-hand thumb reach", settings.reachabilityEnabled) {
-                        onUpdate(settings.copy(reachabilityEnabled = it))
-                    }
-                    SettingsToggleRow("Block audible autoplay", "Stop websites from auto-playing sound", settings.blockAudibleAutoplay) {
+                    SettingsToggleRow(
+                        "Block audible autoplay",
+                        "Stop websites from auto-playing sound",
+                        settings.blockAudibleAutoplay
+                    ) {
                         onUpdate(settings.copy(blockAudibleAutoplay = it))
                     }
-                    SettingsToggleRow("Desktop mode by default", "Open new tabs with desktop user-agent", settings.desktopModeDefault) {
+                    SettingsToggleRow(
+                        "Desktop mode by default",
+                        "Open new tabs with desktop user-agent",
+                        settings.desktopModeDefault
+                    ) {
                         onUpdate(settings.copy(desktopModeDefault = it))
                     }
-                    SettingsToggleRow("Tracking & ad protection", "Block trackers, cryptominers, and ad networks", settings.trackingProtection) {
+                    SettingsToggleRow(
+                        "Tracking & ad protection",
+                        "Block trackers, cryptominers, and ad networks",
+                        settings.trackingProtection
+                    ) {
                         onUpdate(settings.copy(trackingProtection = it))
                     }
                 }
                 item {
                     Spacer(Modifier.height(10.dp))
-                    Text("Secure DNS (DNS-over-HTTPS)", color = DialogAccent, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text("User-Agent Identity", color = DialogAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                }
+                items(UserAgentProfile.entries) { profile ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onUpdate(settings.copy(userAgentProfile = profile)) }
+                            .padding(vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = settings.userAgentProfile == profile,
+                            onClick = { onUpdate(settings.copy(userAgentProfile = profile)) }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(profile.label, color = DialogText, fontSize = 13.sp)
+                    }
+                }
+                item {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Secure DNS preference", color = DialogAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                 }
                 items(DohProvider.entries) { provider ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { onUpdate(settings.copy(dohProvider = provider)) }.padding(vertical = 5.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onUpdate(settings.copy(dohProvider = provider)) }
+                            .padding(vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = settings.dohProvider == provider, onClick = { onUpdate(settings.copy(dohProvider = provider)) })
+                        RadioButton(
+                            selected = settings.dohProvider == provider,
+                            onClick = { onUpdate(settings.copy(dohProvider = provider)) }
+                        )
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text(provider.label, color = DialogText, fontSize = 13.sp)
@@ -289,7 +728,7 @@ fun RenameWorkspaceDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DialogPanel,
-        title = { Text("Edit workspace", color = DialogText, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+        title = { Text("Edit workspace", color = DialogText, fontWeight = FontWeight.Bold) },
         text = {
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Workspace name") }, singleLine = true)
         },

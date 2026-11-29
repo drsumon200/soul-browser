@@ -25,7 +25,10 @@ data class BrowserSettings(
     val edgeGesturesEnabled: Boolean = false,
     val dohProvider: DohProvider = DohProvider.SYSTEM,
     val isDarkMode: Boolean = true,
-    val homeCoverUri: String? = null
+    val homeCoverUri: String? = null,
+    val volumeKeyScroll: Boolean = false,
+    val userAgentProfile: UserAgentProfile = UserAgentProfile.DEFAULT_MOBILE,
+    val textSizePercent: Int = 100
 )
 
 object BrowserSettingsStore {
@@ -40,9 +43,15 @@ object BrowserSettingsStore {
     private const val KEY_DOH = "doh_provider"
     private const val KEY_DARK_MODE = "is_dark_mode"
     private const val KEY_HOME_COVER_URI = "home_cover_uri"
+    private const val KEY_VOL_SCROLL = "volume_key_scroll"
+    private const val KEY_UA_PROFILE = "ua_profile"
+    private const val KEY_TEXT_ZOOM = "text_size_percent"
 
     fun load(context: Context): BrowserSettings {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val uaName = prefs.getString(KEY_UA_PROFILE, null)
+        val uaProfile = UserAgentProfile.entries.firstOrNull { it.name == uaName }
+            ?: UserAgentProfile.DEFAULT_MOBILE
         return BrowserSettings(
             searchEngine = SearchEngine.fromName(prefs.getString(KEY_ENGINE, null)),
             compactMode = prefs.getBoolean(KEY_COMPACT, false),
@@ -53,7 +62,10 @@ object BrowserSettingsStore {
             edgeGesturesEnabled = prefs.getBoolean(KEY_EDGE_GESTURES, false),
             dohProvider = DohProvider.fromName(prefs.getString(KEY_DOH, null)),
             isDarkMode = prefs.getBoolean(KEY_DARK_MODE, true),
-            homeCoverUri = prefs.getString(KEY_HOME_COVER_URI, null)
+            homeCoverUri = prefs.getString(KEY_HOME_COVER_URI, null),
+            volumeKeyScroll = prefs.getBoolean(KEY_VOL_SCROLL, false),
+            userAgentProfile = uaProfile,
+            textSizePercent = prefs.getInt(KEY_TEXT_ZOOM, 100).coerceIn(75, 175)
         )
     }
 
@@ -69,6 +81,9 @@ object BrowserSettingsStore {
             .putString(KEY_DOH, settings.dohProvider.name)
             .putBoolean(KEY_DARK_MODE, settings.isDarkMode)
             .putString(KEY_HOME_COVER_URI, settings.homeCoverUri)
+            .putBoolean(KEY_VOL_SCROLL, settings.volumeKeyScroll)
+            .putString(KEY_UA_PROFILE, settings.userAgentProfile.name)
+            .putInt(KEY_TEXT_ZOOM, settings.textSizePercent.coerceIn(75, 175))
             .apply()
     }
 }

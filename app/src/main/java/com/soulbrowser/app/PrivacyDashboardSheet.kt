@@ -1,10 +1,12 @@
 package com.soulbrowser.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -18,6 +20,10 @@ fun PrivacyDashboardSheet(
     trackersBlocked: Int,
     httpsUpgrades: Int,
     paramsStripped: Int,
+    currentHost: String = "",
+    isSiteShieldEnabled: Boolean = true,
+    onToggleSiteShield: ((Boolean) -> Unit)? = null,
+    onClearSiteData: (() -> Unit)? = null,
     onNukeAllData: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -27,10 +33,53 @@ fun PrivacyDashboardSheet(
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatCard("Trackers Blocked", "$trackersBlocked", SoulColors.Lavender, Modifier.weight(1f))
-                StatCard("HTTPS Secured", "$httpsUpgrades", SoulColors.Mint, Modifier.weight(1f))
-                StatCard("Cleaned Query", "$paramsStripped", SoulColors.Amber, Modifier.weight(1f))
+                StatCard("HTTPS Tabs", "$httpsUpgrades", SoulColors.Mint, Modifier.weight(1f))
+                StatCard("Filter Rules", "${AdblockFilterEngine.ruleCount()}", SoulColors.Amber, Modifier.weight(1f))
             }
-            Spacer(Modifier.height(20.dp))
+
+            if (currentHost.isNotBlank() && onToggleSiteShield != null) {
+                Spacer(Modifier.height(16.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SoulColors.Panel2)
+                        .border(1.dp, SoulColors.Border, RoundedCornerShape(14.dp))
+                        .padding(14.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                currentHost,
+                                color = SoulColors.Text,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                if (isSiteShieldEnabled) "Shields are UP on this site" else "Shields PAUSED on this site",
+                                color = if (isSiteShieldEnabled) SoulColors.Mint else SoulColors.Amber,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Switch(
+                            checked = isSiteShieldEnabled,
+                            onCheckedChange = onToggleSiteShield
+                        )
+                    }
+                    if (onClearSiteData != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { onClearSiteData(); onDismiss() },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Clear Cookies & Storage for $currentHost", color = SoulColors.Text, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
             Button(
                 onClick = { onNukeAllData(); onDismiss() },
                 colors = ButtonDefaults.buttonColors(containerColor = SoulColors.Rose, contentColor = Color.White),

@@ -67,16 +67,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         tabId: String,
         container: BrowserContainer,
         isSelected: Boolean,
-        openImmediately: Boolean = true
+        openImmediately: Boolean = true,
+        trackingProtection: Boolean = true,
+        userAgentProfile: UserAgentProfile = UserAgentProfile.DEFAULT_MOBILE
     ): GeckoSession {
         val settings = GeckoSessionSettings.Builder()
             .contextId(container.id)
             .usePrivateMode(container.isPrivate)
-            .useTrackingProtection(true)
+            .useTrackingProtection(trackingProtection)
             .suspendMediaWhenInactive(false)
             .build()
 
         return GeckoSession(settings).also { session ->
+            if (userAgentProfile != UserAgentProfile.DEFAULT_MOBILE) {
+                UserAgentSpoofer.apply(session, userAgentProfile, reload = false)
+            }
             session.progressDelegate = object : GeckoSession.ProgressDelegate {
                 override fun onPageStart(session: GeckoSession, url: String) {
                     sessionCallbacks?.onPageStart?.invoke(tabId, url)

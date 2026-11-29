@@ -11,13 +11,15 @@ import org.mozilla.geckoview.WebResponse
 import java.util.WeakHashMap
 
 class SessionEnhancementHooks(
+    var trackingProtection: Boolean = true,
     var onFullScreen: (Boolean) -> Unit = {},
     var onContextMenu: (GeckoSession.ContentDelegate.ContextElement) -> Unit = {},
     var onSecurityChange: (tabId: String, isSecure: Boolean) -> Unit = { _, _ -> },
     var onCloseRequest: (tabId: String) -> Unit = {},
     var onCrashRecover: (tabId: String, session: GeckoSession) -> Unit = { _, _ -> },
     var onExternalScheme: (String) -> Boolean = { false },
-    var onHistoryRecord: (tabId: String, url: String, title: String?) -> Unit = { _, _, _ -> }
+    var onHistoryRecord: (tabId: String, url: String, title: String?) -> Unit = { _, _, _ -> },
+    var onHistoryTitleUpdate: (tabId: String, url: String, title: String?) -> Unit = { _, _, _ -> }
 )
 
 /**
@@ -27,6 +29,7 @@ class SessionEnhancementHooks(
 object BrowserSessionEnhancer {
     private val wrappedSessions = WeakHashMap<GeckoSession, Boolean>()
     private val hooksBySession = WeakHashMap<GeckoSession, SessionEnhancementHooks>()
+    private val currentUrlBySession = WeakHashMap<GeckoSession, String>()
 
     @Synchronized
     fun attach(
@@ -41,10 +44,11 @@ object BrowserSessionEnhancer {
     ) {
         session.permissionDelegate = permissionDelegate
         session.settings.useTrackingProtection = trackingProtection
+        hooks.trackingProtection = trackingProtection
         hooksBySession[session] = hooks
-        session.selectionActionDelegate = BasicSelectionActionDelegate(activity)
         if (wrappedSessions[session] == true) return
-        if (desktopModeDefault) BrowserActions.setDesktopMode(session, true)
+        session.selectionActionDelegate = BasicSelectionActionDelegate(activity)
+        if (desktopModeDefault) BrowserActions.setDesktopMode(session, true, reload = false)
 
         var lastTitle: String? = null
         val baseContent = session.contentDelegate
@@ -52,6 +56,10 @@ object BrowserSessionEnhancer {
 
             override fun onTitleChange(s: GeckoSession, title: String?) {
                 lastTitle = title
+                val currentUrl = currentUrlBySession[s]
+                if (!currentUrl.isNullOrBlank() && isHttpUrl(currentUrl)) {
+                    hooksBySession[s]?.onHistoryTitleUpdate?.invoke(tabId, currentUrl, title)
+                }
                 baseContent?.onTitleChange(s, title)
             }
 
@@ -80,7 +88,9 @@ object BrowserSessionEnhancer {
             }
 
             override fun onCrash(s: GeckoSession) {
-                hooksBySession[s]?.onCrashRecover?.invoke(tabId, s)
+                if (ProcessCrashWatchdog.shouldAutoRecover(tabId)) {
+                    hooksBySession[s]?.onCrashRecover?.invoke(tabId, s)
+                }
                 baseContent?.onCrash(s)
             }
         }
@@ -88,10 +98,12 @@ object BrowserSessionEnhancer {
         val baseProgress = session.progressDelegate
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(s: GeckoSession, url: String) {
+                currentUrlBySession[s] = url
                 baseProgress?.onPageStart(s, url)
             }
 
             override fun onPageStop(s: GeckoSession, success: Boolean) {
+                if (success) ProcessCrashWatchdog.reset(tabId)
                 baseProgress?.onPageStop(s, success)
             }
 
@@ -124,6 +136,9 @@ object BrowserSessionEnhancer {
                 perms: List<GeckoSession.PermissionDelegate.ContentPermission>,
                 hasUserGesture: Boolean
             ) {
+                if (!url.isNullOrBlank()) {
+                    currentUrlBySession[s] = url
+                }
                 baseNavigation?.onLocationChange(s, url, perms, hasUserGesture)
                 if (!url.isNullOrBlank() && isHttpUrl(url)) {
                     hooksBySession[s]?.onHistoryRecord?.invoke(tabId, url, lastTitle)
@@ -142,7 +157,9 @@ object BrowserSessionEnhancer {
                     hooksBySession[s]?.onExternalScheme?.invoke(request.uri)
                     return GeckoResult.deny()
                 }
-                if (trackingProtection && AdblockFilterEngine.isBlocked(request.uri)) {
+                val isTrackingOn = hooksBySession[s]?.trackingProtection ?: trackingProtection
+                val pageHost = currentUrlBySession[s]?.let { extractDisplayHost(it) }
+                if (isTrackingOn && AdblockFilterEngine.isBlocked(request.uri, pageHost)) {
                     return GeckoResult.deny()
                 }
                 return baseNavigation?.onLoadRequest(s, request) ?: GeckoResult.allow()

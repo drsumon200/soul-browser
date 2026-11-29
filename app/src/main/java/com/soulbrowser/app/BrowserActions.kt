@@ -23,12 +23,16 @@ object BrowserActions {
 
     fun shareUrl(context: Context, url: String, title: String? = null) {
         if (url.isBlank() || url == "about:blank") return
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, url)
-            if (!title.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
+        runCatching {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, url)
+                if (!title.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
+            }
+            context.startActivity(Intent.createChooser(send, "Share link"))
+        }.onFailure {
+            Toast.makeText(context, "No app available to share", Toast.LENGTH_SHORT).show()
         }
-        context.startActivity(Intent.createChooser(send, "Share link"))
     }
 
     fun openExternalUri(context: Context, uriString: String): Boolean = runCatching {
@@ -49,7 +53,7 @@ object BrowserActions {
     fun isDesktopMode(session: GeckoSession?): Boolean =
         session?.settings?.userAgentMode == GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
 
-    fun setDesktopMode(session: GeckoSession?, enabled: Boolean) {
+    fun setDesktopMode(session: GeckoSession?, enabled: Boolean, reload: Boolean = true) {
         if (session == null) return
         session.settings.userAgentMode = if (enabled) {
             GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
@@ -61,7 +65,7 @@ object BrowserActions {
         } else {
             GeckoSessionSettings.VIEWPORT_MODE_MOBILE
         }
-        session.reload()
+        if (reload) session.reload()
     }
 
     fun setImmersiveFullscreen(activity: Activity, enabled: Boolean) {
@@ -70,5 +74,17 @@ object BrowserActions {
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (enabled) controller.hide(WindowInsetsCompat.Type.systemBars())
         else controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+
+    @Suppress("DEPRECATION")
+    fun applySystemBarTheme(activity: Activity, isDarkMode: Boolean) {
+        runCatching {
+            val bg = if (isDarkMode) 0xFF140D26.toInt() else 0xFFF8FAFC.toInt()
+            activity.window.statusBarColor = bg
+            activity.window.navigationBarColor = bg
+            val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            controller.isAppearanceLightStatusBars = !isDarkMode
+            controller.isAppearanceLightNavigationBars = !isDarkMode
+        }
     }
 }

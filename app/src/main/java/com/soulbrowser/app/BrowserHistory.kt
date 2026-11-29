@@ -30,12 +30,32 @@ object HistoryStore {
 
     fun record(context: Context, url: String, title: String?, isPrivate: Boolean): List<HistoryEntry> {
         if (isPrivate || !isHttpUrl(url)) return load(context)
+        val existing = load(context)
         val entry = HistoryEntry(
             url = url,
-            title = title?.takeIf { it.isNotBlank() } ?: extractDisplayHost(url).ifBlank { url }
+            title = title?.takeIf { it.isNotBlank() && it != url }
+                ?: existing.firstOrNull { it.url == url }?.title
+                ?: extractDisplayHost(url).ifBlank { url }
         )
-        val updated = (listOf(entry) + load(context).filterNot { it.url == url }).take(MAX_ENTRIES)
+        val updated = (listOf(entry) + existing.filterNot { it.url == url }).take(MAX_ENTRIES)
         save(context, updated)
+        return updated
+    }
+
+    fun updateTitle(context: Context, url: String, title: String?, isPrivate: Boolean): List<HistoryEntry> {
+        val cleanTitle = title?.trim()?.takeIf { it.isNotBlank() }
+        if (isPrivate || !isHttpUrl(url) || cleanTitle == null) return load(context)
+        val current = load(context)
+        var changed = false
+        val updated = current.map { entry ->
+            if (entry.url == url && entry.title != cleanTitle) {
+                changed = true
+                entry.copy(title = cleanTitle)
+            } else {
+                entry
+            }
+        }
+        if (changed) save(context, updated)
         return updated
     }
 

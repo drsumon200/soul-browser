@@ -20,9 +20,15 @@ object GeckoRuntimeProvider {
             val appContext = context.applicationContext
             val isDebuggable =
                 (appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            val savedSettings = runCatching { BrowserSettingsStore.load(appContext) }.getOrNull()
+            val colorScheme = if (savedSettings?.isDarkMode == false) {
+                GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
+            } else {
+                GeckoRuntimeSettings.COLOR_SCHEME_DARK
+            }
 
             val settingsBuilder = GeckoRuntimeSettings.Builder()
-                .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_DARK)
+                .preferredColorScheme(colorScheme)
                 .aboutConfigEnabled(isDebuggable)
                 .remoteDebuggingEnabled(isDebuggable)
 
@@ -52,8 +58,12 @@ object GeckoRuntimeProvider {
 }
 
 class SoulApplication : Application() {
-    lateinit var geckoRuntime: GeckoRuntime
+    @Volatile
+    var geckoRuntime: GeckoRuntime? = null
         private set
+
+    fun requireRuntime(): GeckoRuntime =
+        geckoRuntime ?: GeckoRuntimeProvider.get(this).also { geckoRuntime = it }
 
     override fun onCreate() {
         super.onCreate()
@@ -68,9 +78,10 @@ class SoulApplication : Application() {
         }
 
         try {
-            geckoRuntime = GeckoRuntimeProvider.get(this)
+            val runtime = GeckoRuntimeProvider.get(this)
+            geckoRuntime = runtime
             runCatching {
-                WebExtensionManager.ensureInstalled(geckoRuntime)
+                WebExtensionManager.ensureInstalled(runtime)
             }
         } catch (t: Throwable) {
             Log.e("SoulBrowser", "Critical failure initializing GeckoRuntime", t)

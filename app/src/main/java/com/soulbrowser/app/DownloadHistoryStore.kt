@@ -28,6 +28,9 @@ object DownloadHistoryStore {
         val updated = load(context).filterNot { it.id == id }
         save(context, updated); return updated
     }
+    fun clear(context: Context): List<DownloadRecord> {
+        save(context, emptyList()); return emptyList()
+    }
     private fun save(context: Context, items: List<DownloadRecord>) {
         val arr = JSONArray()
         items.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.fileName).put("uri", it.contentUri)
