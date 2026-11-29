@@ -53,6 +53,8 @@ fun BrowserMoreMenuDialog(
     unreadReadingCount: Int = 0,
     trackersBlockedCount: Int = 0,
     offlineCount: Int = 0,
+    extensionCount: Int = 0,
+    onOpenZenSidebar: () -> Unit = {},
     onNewTab: () -> Unit = {},
     onNewPrivateTab: () -> Unit = {},
     onOpenTabs: () -> Unit = {},
@@ -215,6 +217,12 @@ fun BrowserMoreMenuDialog(
                         badge = "$tabCount"
                     ) { onOpenTabs(); onDismiss() }
                     MenuRow(
+                        Icons.Default.ViewSidebar,
+                        "Zen Command Sidebar",
+                        true,
+                        accentOverride = SoulColors.NeonPurple
+                    ) { onOpenZenSidebar(); onDismiss() }
+                    MenuRow(
                         Icons.Default.Bookmark,
                         "Add to reading list",
                         hasActivePage,
@@ -323,6 +331,13 @@ fun BrowserMoreMenuDialog(
                 item {
                     MenuDivider()
                     MenuSectionLabel("Privacy, Appearance & Settings")
+                    MenuRow(
+                        Icons.Default.Extension,
+                        "Extensions & Add-ons",
+                        true,
+                        badge = extensionCount.takeIf { it > 0 }?.let { "$it active" },
+                        accentOverride = SoulColors.NeonPurple
+                    ) { onOpenExtensions(); onDismiss() }
                     MenuRow(
                         Icons.Default.Shield,
                         "Privacy shield & adblock",
@@ -576,6 +591,7 @@ fun BrowserSettingsDialog(
     settings: BrowserSettings,
     onUpdate: (BrowserSettings) -> Unit,
     onOpenCustomSearch: () -> Unit = {},
+    onOpenPermissions: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -624,6 +640,27 @@ fun BrowserSettingsDialog(
                         onUpdate(settings.copy(compactMode = it))
                     }
                     SettingsToggleRow(
+                        "Bottom address bar (Firefox style)",
+                        "Place omnibox within easy thumb reach at the bottom",
+                        settings.bottomToolbar
+                    ) {
+                        onUpdate(settings.copy(bottomToolbar = it))
+                    }
+                    SettingsToggleRow(
+                        "Edge swipe navigation",
+                        "Swipe from left/right screen edge to go back or forward",
+                        settings.edgeGesturesEnabled
+                    ) {
+                        onUpdate(settings.copy(edgeGesturesEnabled = it))
+                    }
+                    SettingsToggleRow(
+                        "One-handed reachability mode",
+                        "Pulls web content lower for easier top-area tapping",
+                        settings.reachabilityEnabled
+                    ) {
+                        onUpdate(settings.copy(reachabilityEnabled = it))
+                    }
+                    SettingsToggleRow(
                         "Volume keys scroll page",
                         "Use hardware volume up/down to scroll articles",
                         settings.volumeKeyScroll
@@ -650,6 +687,16 @@ fun BrowserSettingsDialog(
                         settings.trackingProtection
                     ) {
                         onUpdate(settings.copy(trackingProtection = it))
+                    }
+                    SettingsToggleRow(
+                        "HTTPS-Only Mode",
+                        "Automatically upgrade external HTTP links to HTTPS",
+                        settings.httpsOnlyMode
+                    ) {
+                        onUpdate(settings.copy(httpsOnlyMode = it))
+                    }
+                    TextButton(onClick = { onOpenPermissions(); onDismiss() }) {
+                        Text("Manage site permissions →", color = DialogAccent, fontSize = 12.sp)
                     }
                 }
                 item {

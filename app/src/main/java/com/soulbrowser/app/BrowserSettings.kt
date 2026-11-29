@@ -28,7 +28,9 @@ data class BrowserSettings(
     val homeCoverUri: String? = null,
     val volumeKeyScroll: Boolean = false,
     val userAgentProfile: UserAgentProfile = UserAgentProfile.DEFAULT_MOBILE,
-    val textSizePercent: Int = 100
+    val textSizePercent: Int = 100,
+    val bottomToolbar: Boolean = false,
+    val httpsOnlyMode: Boolean = false
 )
 
 object BrowserSettingsStore {
@@ -46,6 +48,8 @@ object BrowserSettingsStore {
     private const val KEY_VOL_SCROLL = "volume_key_scroll"
     private const val KEY_UA_PROFILE = "ua_profile"
     private const val KEY_TEXT_ZOOM = "text_size_percent"
+    private const val KEY_BOTTOM_TOOLBAR = "bottom_toolbar"
+    private const val KEY_HTTPS_ONLY = "https_only_mode"
 
     fun load(context: Context): BrowserSettings {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -65,7 +69,9 @@ object BrowserSettingsStore {
             homeCoverUri = prefs.getString(KEY_HOME_COVER_URI, null),
             volumeKeyScroll = prefs.getBoolean(KEY_VOL_SCROLL, false),
             userAgentProfile = uaProfile,
-            textSizePercent = prefs.getInt(KEY_TEXT_ZOOM, 100).coerceIn(75, 175)
+            textSizePercent = prefs.getInt(KEY_TEXT_ZOOM, 100).coerceIn(75, 175),
+            bottomToolbar = prefs.getBoolean(KEY_BOTTOM_TOOLBAR, false),
+            httpsOnlyMode = prefs.getBoolean(KEY_HTTPS_ONLY, false)
         )
     }
 
@@ -84,6 +90,8 @@ object BrowserSettingsStore {
             .putBoolean(KEY_VOL_SCROLL, settings.volumeKeyScroll)
             .putString(KEY_UA_PROFILE, settings.userAgentProfile.name)
             .putInt(KEY_TEXT_ZOOM, settings.textSizePercent.coerceIn(75, 175))
+            .putBoolean(KEY_BOTTOM_TOOLBAR, settings.bottomToolbar)
+            .putBoolean(KEY_HTTPS_ONLY, settings.httpsOnlyMode)
             .apply()
     }
 }

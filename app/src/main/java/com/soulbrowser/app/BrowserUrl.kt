@@ -66,4 +66,13 @@ internal fun isExternalAppUri(uri: String): Boolean {
     return scheme in EXTERNAL_SCHEMES
 }
 
+internal fun upgradeToHttpsIfEnabled(url: String, httpsOnly: Boolean): String {
+    if (!httpsOnly || !url.startsWith("http://", ignoreCase = true)) return url
+    val host = runCatching { URI(url).host.orEmpty() }.getOrDefault("")
+    if (host.equals("localhost", ignoreCase = true) || IPV4_PATTERN.matches(host)) {
+        return url
+    }
+    return "https://" + url.substring(7)
+}
+
 internal fun isLikelyUrl(value: String): Boolean = isHttpUrl(value) || value.startsWith("www.", true) || (!value.any(Char::isWhitespace) && value.contains('.') && !value.startsWith('!'))

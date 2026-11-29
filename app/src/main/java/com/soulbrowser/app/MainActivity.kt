@@ -24,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -51,8 +52,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -228,6 +229,10 @@ private fun SoulApp(
     var showPrivacyShield by remember { mutableStateOf(false) }
     var showShareCard by remember { mutableStateOf(false) }
     var showExtensions by remember { mutableStateOf(false) }
+    var showZenSidebar by remember { mutableStateOf(false) }
+    var showPermissionsManager by remember { mutableStateOf(false) }
+    var permissionAuditRecords by remember { mutableStateOf(PermissionAuditStore.load(context)) }
+    var recentlyClosedTabs by remember { mutableStateOf<List<SavedTab>>(emptyList()) }
     var installedExtensions by remember { mutableStateOf<List<WebExtension>>(emptyList()) }
     var isInstallingExtension by remember { mutableStateOf(false) }
 
@@ -240,8 +245,13 @@ private fun SoulApp(
         )
     }
 
-    LaunchedEffect(showExtensions) {
-        if (showExtensions) refreshInstalledExtensions()
+    LaunchedEffect(showExtensions, showZenSidebar, showMoreMenu) {
+        if (showExtensions || showZenSidebar || showMoreMenu) refreshInstalledExtensions()
+    }
+    LaunchedEffect(showPermissionsManager, showPrivacyShield) {
+        if (showPermissionsManager || showPrivacyShield) {
+            permissionAuditRecords = PermissionAuditStore.load(context)
+        }
     }
     var showViewSource by remember { mutableStateOf<String?>(null) }
     var showSpeedDialEditor by remember { mutableStateOf(false) }
@@ -869,31 +879,33 @@ private fun SoulApp(
     }
 
     fun navigateTo(targetUrl: String) {
+        val resolvedUrl = upgradeToHttpsIfEnabled(targetUrl, settings.httpsOnlyMode)
         val selectedId = activeTabId
         val selectedTab = tabs.firstOrNull {
             it.id == selectedId && it.workspaceId == activeWorkspace.id
         }
         if (selectedTab == null) {
-            createTab(targetUrl)
+            createTab(resolvedUrl)
             return
         }
-        val goingBlank = targetUrl == "about:blank"
+        val goingBlank = resolvedUrl == "about:blank"
         tabs = tabs.map { tab ->
             if (tab.id == selectedTab.id) {
                 tab.copy(
-                    url = targetUrl,
+                    url = resolvedUrl,
                     title = if (goingBlank) "New Tab" else tab.title,
                     isLoading = !goingBlank,
-                    progress = if (goingBlank) 100 else 10
+                    progress = if (goingBlank) 100 else 10,
+                    lastAccessedAt = System.currentTimeMillis()
                 )
             } else {
                 tab
             }
         }
         browserViewModel.persistCurrentTabs()
-        address = targetUrl.takeUnless { goingBlank } ?: ""
+        address = resolvedUrl.takeUnless { goingBlank } ?: ""
         if (!goingBlank) {
-            ensureSession(selectedTab.id, loadUrl = targetUrl)
+            ensureSession(selectedTab.id, loadUrl = resolvedUrl)
         }
     }
 
@@ -940,6 +952,14 @@ private fun SoulApp(
 
     fun closeTab(tabId: String) {
         val closingTab = tabs.firstOrNull { it.id == tabId }
+        val isPrivateClosing = closingTab?.let { tab ->
+            containers.firstOrNull { it.id == tab.containerId }?.isPrivate == true
+        } == true
+        if (closingTab != null && !isPrivateClosing && closingTab.url != "about:blank") {
+            recentlyClosedTabs = (listOf(
+                SavedTab(closingTab.id, closingTab.title, closingTab.url, closingTab.workspaceId, closingTab.containerId)
+            ) + recentlyClosedTabs).take(15)
+        }
         runCatching { closingTab?.session?.close() }
         TabThumbnailCache.remove(tabId)
         val remaining = tabs.filterNot { it.id == tabId }
@@ -961,6 +981,39 @@ private fun SoulApp(
                 createTab()
             }
         }
+    }
+
+    fun reopenLastClosedTab() {
+        val last = recentlyClosedTabs.firstOrNull() ?: return
+        recentlyClosedTabs = recentlyClosedTabs.drop(1)
+        val targetWorkspace = workspaces.firstOrNull { it.id == last.workspaceId } ?: activeWorkspace
+        val targetContainer = containers.firstOrNull { it.id == last.containerId && !it.isPrivate } ?: activeContainer
+        activeWorkspace = targetWorkspace
+        activeContainer = targetContainer
+        createTab(url = last.url, workspace = targetWorkspace, containerOverride = targetContainer)
+        Toast.makeText(context, "Reopened ${last.title.ifBlank { extractDisplayHost(last.url) }}", Toast.LENGTH_SHORT).show()
+    }
+
+    fun togglePinTab(tabId: String) {
+        tabs = tabs.map { if (it.id == tabId) it.copy(isPinned = !it.isPinned) else it }
+        browserViewModel.persistCurrentTabs()
+    }
+
+    fun openTabInSplit(tabId: String) {
+        if (tabId == activeTabId) return
+        splitViewState = SplitViewReducer.openSplit(tabId)
+        Toast.makeText(context, "Split view active", Toast.LENGTH_SHORT).show()
+    }
+
+    fun switchWorkspaceTabByDelta(delta: Int) {
+        val wTabs = tabs.filter { it.workspaceId == activeWorkspace.id }
+        if (wTabs.size < 2) return
+        val idx = wTabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(0)
+        val next = wTabs[(idx + delta + wTabs.size) % wTabs.size]
+        previousActiveTabId = activeTabId
+        activeTabId = next.id
+        activeContainer = containers.firstOrNull { it.id == next.containerId } ?: activeContainer
+        HapticFeedbackEngine.tick(activeGeckoView)
     }
 
     fun openPrivateTab(url: String = "about:blank") {
@@ -1025,7 +1078,7 @@ private fun SoulApp(
                 onCloseTab = {
                     activeTab?.let { tab -> closeTab(tab.id) }
                 },
-                onReopenClosed = {},
+                onReopenClosed = { reopenLastClosedTab() },
                 onFocusAddressBar = { isAddressFocused = true },
                 onFindInPage = { showFindBar = true },
                 onReload = { activeTab?.session?.reload() },
@@ -1186,161 +1239,145 @@ private fun SoulApp(
             )
         }
     ) {
+        val activeWsIndex = workspaces.indexOfFirst { it.id == activeWorkspace.id }.coerceAtLeast(0)
+        val workspacePreset = WorkspaceColorPalette.forWorkspaceIndex(activeWsIndex)
+        val isActivePrivate = activeTab?.let { tab ->
+            containers.firstOrNull { it.id == tab.containerId }?.isPrivate == true
+        } == true
+        val isActiveBookmarked = activeTab != null && bookmarks.any { it.url == activeTab.url }
+        val isOnWebPage = activeTab?.url?.let { it != "about:blank" } == true
+        val canStepBack = activeArticle != null || showFindBar || splitViewState.isEnabled ||
+            activeTab?.canGoBack == true || isOnWebPage
+
+        val renderOmnibox: @Composable (Boolean) -> Unit = { bottomMode ->
+            BrowserOmniboxSection(
+                activeTab = activeTab,
+                address = address,
+                isAddressFocused = isAddressFocused,
+                isBottomMode = bottomMode,
+                compactMode = settings.compactMode,
+                trackingProtection = settings.trackingProtection,
+                isSecure = activeTab?.let { secureByTabId[it.id] == true } == true,
+                isPrivatePage = isActivePrivate,
+                isBookmarked = isActiveBookmarked,
+                blockedCount = AdblockFilterEngine.totalBlocked(),
+                workspaceTabCount = workspaceTabCount,
+                customSearchEngines = customSearchEngines,
+                searchSuggestions = searchSuggestions,
+                onAddressChange = { address = it },
+                onFocusChange = { isAddressFocused = it },
+                onSubmitAddress = { submitAddress() },
+                onApplySuggestion = { suggestion ->
+                    address = suggestion
+                    submitAddress()
+                },
+                onSwipeTabDelta = { delta -> switchWorkspaceTabByDelta(delta) },
+                onOpenSidebar = { showZenSidebar = true },
+                onOpenPrivacyShield = { threat ->
+                    if (threat?.isSuspicious == true) {
+                        Toast.makeText(context, threat.reason ?: "Suspicious URL detected", Toast.LENGTH_LONG).show()
+                    }
+                    showPrivacyShield = true
+                },
+                onToggleBookmark = { toggleActiveBookmark() },
+                onReloadOrStop = {
+                    activeTab?.let { tab ->
+                        if (tab.isLoading) tab.session?.stop() else tab.session?.reload()
+                    }
+                    HapticFeedbackEngine.tick(activeGeckoView)
+                },
+                onLaunchQr = {
+                    runCatching { qrScannerLauncher.launch(Unit) }
+                        .onFailure { Toast.makeText(context, "QR scanner app not found", Toast.LENGTH_SHORT).show() }
+                },
+                onLaunchVoice = {
+                    runCatching { voiceSearchLauncher.launch(Unit) }
+                        .onFailure { Toast.makeText(context, "Voice search unavailable", Toast.LENGTH_SHORT).show() }
+                },
+                onOpenTabs = {
+                    showVisualTabs = true
+                    HapticFeedbackEngine.tick(activeGeckoView)
+                },
+                onOpenMenu = { showMoreMenu = true }
+            )
+        }
+
         Scaffold(
             containerColor = Ink,
             bottomBar = {
                 if (!isFullscreen) {
-                    // Transparent Bottom Navigation Bar (Back | Forward | Containers | Home | Workspaces | Tabs [N] | New Tab (+))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .shadow(0.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(SoulColors.NavBarBg)
-                            .border(1.dp, if (settings.isDarkMode) Color(0x40A855F7) else Color(0x40CBD5E1), RoundedCornerShape(24.dp))
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        // 1. Back Button
-                        IconButton(
-                            onClick = {
-                                if (activeTab?.session != null && activeTab.canGoBack) {
-                                    activeTab.session.goBack()
-                                } else if (activeTab != null && activeTab.url != "about:blank") {
+                    Column(Modifier.fillMaxWidth()) {
+                        if (settings.bottomToolbar && isOnWebPage) {
+                            renderOmnibox(true)
+                        }
+                        ZenBottomNavigationPill(
+                            compactMode = settings.compactMode,
+                            isDarkMode = settings.isDarkMode,
+                            canStepBack = canStepBack,
+                            canGoForward = activeTab?.canGoForward == true,
+                            activeContainer = activeContainer,
+                            activeWorkspace = activeWorkspace,
+                            workspaceAccent = workspacePreset.accent,
+                            workspaceTabCount = workspaceTabCount,
+                            onOpenSidebar = {
+                                showZenSidebar = true
+                                HapticFeedbackEngine.tick(activeGeckoView)
+                            },
+                            onBack = {
+                                when {
+                                    activeArticle != null -> {
+                                        activeArticle = null
+                                        ttsEngine.stop()
+                                        isTtsPlaying = false
+                                    }
+                                    showFindBar -> showFindBar = false
+                                    splitViewState.isEnabled -> splitViewState = SplitViewReducer.closeSplit()
+                                    activeTab?.session != null && activeTab.canGoBack -> activeTab.session.goBack()
+                                    activeTab != null && activeTab.url != "about:blank" -> {
+                                        address = ""
+                                        navigateTo("about:blank")
+                                    }
+                                }
+                                HapticFeedbackEngine.tick(activeGeckoView)
+                            },
+                            onForward = {
+                                activeTab?.session?.goForward()
+                                HapticFeedbackEngine.tick(activeGeckoView)
+                            },
+                            onOpenContainers = {
+                                showContainers = true
+                                HapticFeedbackEngine.tick(activeGeckoView)
+                            },
+                            onHome = {
+                                if (activeArticle != null) {
+                                    activeArticle = null
+                                    ttsEngine.stop()
+                                    isTtsPlaying = false
+                                }
+                                if (splitViewState.isEnabled) {
+                                    splitViewState = SplitViewReducer.closeSplit()
+                                }
+                                if (activeTab == null) {
+                                    createTab()
+                                } else if (activeTab.url != "about:blank") {
                                     address = ""
                                     navigateTo("about:blank")
                                 }
                                 HapticFeedbackEngine.tick(activeGeckoView)
                             },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                "Back",
-                                tint = if (activeTab?.canGoBack == true || (activeTab != null && activeTab.url != "about:blank")) SoulColors.Text else SoulColors.Muted.copy(alpha = 0.4f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // 2. Forward Button
-                        IconButton(
-                            onClick = {
-                                activeTab?.session?.goForward()
-                                HapticFeedbackEngine.tick(activeGeckoView)
-                            },
-                            enabled = activeTab?.canGoForward == true,
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                "Forward",
-                                tint = if (activeTab?.canGoForward == true) SoulColors.Text else SoulColors.Muted.copy(alpha = 0.4f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // 3. Container Switcher
-                        IconButton(
-                            onClick = {
-                                showContainers = true
-                                HapticFeedbackEngine.tick(activeGeckoView)
-                            },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.Layers,
-                                    "Containers",
-                                    tint = Color(activeContainer.color),
-                                    modifier = Modifier.size(21.dp)
-                                )
-                                Box(
-                                    Modifier
-                                        .size(6.dp)
-                                        .align(Alignment.BottomEnd)
-                                        .clip(CircleShape)
-                                        .background(Color(activeContainer.color))
-                                )
-                            }
-                        }
-
-                        // 4. Home Button
-                        IconButton(
-                            onClick = {
-                                if (activeTab != null && activeTab.url != "about:blank") {
-                                    createTab()
-                                } else {
-                                    createTab()
-                                }
-                                HapticFeedbackEngine.tick(activeGeckoView)
-                            },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Home,
-                                "Home",
-                                tint = SoulColors.Lavender,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        // 5. Workspace Switcher
-                        IconButton(
-                            onClick = {
+                            onOpenWorkspaces = {
                                 showSpaces = true
                                 HapticFeedbackEngine.tick(activeGeckoView)
                             },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Workspaces,
-                                "Workspaces (${activeWorkspace.name})",
-                                tint = SoulColors.NeonPurple,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-
-                        // 6. Tabs Overview Counter Button
-                        IconButton(
-                            onClick = {
+                            onOpenTabs = {
                                 showVisualTabs = true
                                 HapticFeedbackEngine.tick(activeGeckoView)
                             },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(22.dp)
-                                    .border(1.5.dp, SoulColors.Text, RoundedCornerShape(5.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (workspaceTabCount > 99) "99+" else "$workspaceTabCount",
-                                    color = SoulColors.Text,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        // 7. Add New Tab Button (Always Present)
-                        IconButton(
-                            onClick = {
+                            onNewTab = {
                                 createTab()
                                 HapticFeedbackEngine.tick(activeGeckoView)
-                            },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Add,
-                                "Add new tab",
-                                tint = SoulColors.Lavender,
-                                modifier = Modifier.size(23.dp)
-                            )
-                        }
+                            }
+                        )
                     }
                 }
             }
@@ -1351,323 +1388,14 @@ private fun SoulApp(
                     .padding(padding)
                     .background(Ink)
             ) {
-                if (!isFullscreen) {
-                    if (activeTab?.url?.let { it != "about:blank" } == true) {
-                    // Standard Top Browser Header (History | Omnibox | Tabs [N] | Menu (⋮))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = 10.dp,
-                                vertical = if (settings.compactMode) 3.dp else 6.dp
-                            ),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // History Button in corner
-                        IconButton(
-                            onClick = {
-                                history = HistoryStore.load(context)
-                                showHistory = true
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.History,
-                                contentDescription = "History",
-                                tint = SoulColors.TextSub,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // Central Address / Search Omnibox
-                        Row(
-                            Modifier
-                                .weight(1f)
-                                .padding(horizontal = 4.dp)
-                                .shadow(2.dp, RoundedCornerShape(20.dp))
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Panel)
-                                .border(1.dp, SoulColors.Border, RoundedCornerShape(20.dp))
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Security Lock / Shield / Threat Indicator
-                            val threatReport = remember(activeTab?.url) {
-                                activeTab?.url?.takeIf { isHttpUrl(it) }?.let { PhishingUrlGuard.inspect(it) }
-                            }
-                            IconButton(
-                                onClick = {
-                                    if (threatReport?.isSuspicious == true) {
-                                        Toast.makeText(context, threatReport.reason ?: "Suspicious URL detected", Toast.LENGTH_LONG).show()
-                                    }
-                                    showPrivacyShield = true
-                                },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.TopEnd) {
-                                    if (threatReport?.isSuspicious == true) {
-                                        Icon(
-                                            Icons.Default.Warning,
-                                            contentDescription = "Suspicious link warning",
-                                            tint = SoulColors.Amber,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    } else if (activeTab?.let { isHttpsUrl(it.url) } == true) {
-                                        Icon(
-                                            Icons.Default.Lock,
-                                            contentDescription = "HTTPS connection",
-                                            tint = if (secureByTabId[activeTab.id] == true) SoulColors.Mint else Lavender,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.Default.Shield,
-                                            contentDescription = "Privacy Shield",
-                                            tint = if (settings.trackingProtection) Lavender else Muted,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    val blockedCount = AdblockFilterEngine.totalBlocked()
-                                    if (blockedCount > 0) {
-                                        Box(
-                                            Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(SoulColors.Rose)
-                                        )
-                                    }
-                                }
-                            }
-
-                            BasicTextField(
-                                value = address,
-                                onValueChange = { address = it },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(vertical = 8.dp)
-                                    .onFocusChanged { isAddressFocused = it.isFocused },
-                                singleLine = true,
-                                cursorBrush = SolidColor(Lavender),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = { submitAddress() }),
-                                textStyle = TextStyle(color = SoulColors.Text, fontSize = 13.5.sp),
-                                decorationBox = { inner ->
-                                    if (address.isEmpty()) {
-                                        Text("Search or URL", color = Muted, fontSize = 13.5.sp)
-                                    }
-                                    inner()
-                                }
-                            )
-
-                            val privatePage = activeTab?.let { tab ->
-                                containers.firstOrNull { it.id == tab.containerId }?.isPrivate == true
-                            } == true
-                            val isBookmarked = activeTab != null && bookmarks.any { it.url == activeTab.url }
-
-                            if (isAddressFocused && address.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { address = "" },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(Icons.Default.Clear, "Clear", tint = Muted, modifier = Modifier.size(15.dp))
-                                }
-                                IconButton(
-                                    onClick = { submitAddress() },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, "Go", tint = Lavender, modifier = Modifier.size(16.dp))
-                                }
-                            } else if (activeTab != null && activeTab.url != "about:blank" && isHttpUrl(activeTab.url)) {
-                                IconButton(
-                                    enabled = !privatePage,
-                                    onClick = { toggleActiveBookmark() },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Star,
-                                        contentDescription = "Bookmark",
-                                        tint = when {
-                                            privatePage -> Muted.copy(alpha = 0.35f)
-                                            isBookmarked -> SoulColors.Amber
-                                            else -> Muted
-                                        },
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        if (activeTab.isLoading) {
-                                            activeTab.session?.stop()
-                                        } else {
-                                            activeTab.session?.reload()
-                                        }
-                                        HapticFeedbackEngine.tick(activeGeckoView)
-                                    },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        if (activeTab.isLoading) Icons.Default.Close else Icons.Default.Refresh,
-                                        contentDescription = if (activeTab.isLoading) "Stop" else "Reload",
-                                        tint = SoulColors.Text,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else {
-                                IconButton(
-                                    onClick = {
-                                        runCatching { qrScannerLauncher.launch(Unit) }
-                                            .onFailure { Toast.makeText(context, "QR scanner app not found", Toast.LENGTH_SHORT).show() }
-                                    },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(Icons.Default.QrCodeScanner, "Scan QR", tint = Muted, modifier = Modifier.size(16.dp))
-                                }
-                                IconButton(
-                                    onClick = {
-                                        runCatching { voiceSearchLauncher.launch(Unit) }
-                                            .onFailure { Toast.makeText(context, "Voice search unavailable", Toast.LENGTH_SHORT).show() }
-                                    },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(Icons.Default.Mic, "Voice search", tint = Muted, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-
-                        // All Tabs Counter Button
-                        IconButton(
-                            onClick = {
-                                showVisualTabs = true
-                                HapticFeedbackEngine.tick(activeGeckoView)
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(22.dp)
-                                    .border(1.5.dp, SoulColors.Text, RoundedCornerShape(5.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (workspaceTabCount > 99) "99+" else "$workspaceTabCount",
-                                    color = SoulColors.Text,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        // Three-Dot Menu Button for Settings & Rest
-                        IconButton(
-                            onClick = { showMoreMenu = true },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(Icons.Default.MoreVert, "Settings and options", tint = SoulColors.Text, modifier = Modifier.size(20.dp))
-                        }
-                    }
-
-                    // Omnibox Smart Helpers (Inline Calculator, Bang Hints, Suggestions)
-                    val calcResult = remember(address) {
-                        if (isAddressFocused && address.isNotBlank()) OmniboxCalculator.evaluate(address) else null
-                    }
-                    if (calcResult != null) {
-                        Surface(
-                            onClick = {
-                                address = calcResult
-                                submitAddress()
-                            },
-                            color = Panel,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, SoulColors.Mint.copy(alpha = 0.7f)),
-                            shadowElevation = 2.dp,
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .fillMaxWidth()
-                        ) {
-                            Row(
-                                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Calculate, null, tint = SoulColors.Mint, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("= $calcResult", color = SoulColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(6.dp))
-                                Text("· Tap to calculate", color = Muted, fontSize = 11.sp)
-                            }
-                        }
-                    } else if (isAddressFocused && address.startsWith("!")) {
-                        Surface(
-                            color = Panel,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, SoulColors.Border),
-                            shadowElevation = 2.dp,
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .fillMaxWidth()
-                        ) {
-                            val customHints = customSearchEngines.take(4).joinToString(" · ") { "!${it.keyword} (${it.name})" }
-                            val hintText = buildString {
-                                append("Bang engines: !g (Google) · !yt (YouTube) · !gh (GitHub) · !w (Wiki) · !ddg · !so · !r")
-                                if (customHints.isNotBlank()) append(" · $customHints")
-                            }
-                            Text(
-                                hintText,
-                                color = Lavender,
-                                fontSize = 11.sp,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    } else if (isAddressFocused && searchSuggestions.isNotEmpty()) {
-                        LazyColumn(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 2.dp)
-                                .shadow(4.dp, RoundedCornerShape(14.dp))
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Panel)
-                                .border(1.dp, SoulColors.Border, RoundedCornerShape(14.dp))
-                                .padding(vertical = 4.dp)
-                        ) {
-                            items(searchSuggestions) { suggestion ->
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            address = suggestion
-                                            submitAddress()
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Default.Search, null, tint = Muted, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(suggestion, color = SoulColors.Text, fontSize = 13.sp)
-                                }
-                            }
-                        }
-                    }
-
-                    // Slim loading progress bar
-                    if (activeTab?.isLoading == true && activeTab.url != "about:blank") {
-                        LinearProgressIndicator(
-                            progress = { activeTab.progress.coerceIn(0, 100) / 100f },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 3.dp)
-                                .height(2.dp)
-                                .clip(RoundedCornerShape(1.dp)),
-                            color = Lavender,
-                            trackColor = Panel2
-                        )
-                    } else {
-                        Spacer(Modifier.height(6.dp))
-                    }
+                if (!isFullscreen && !settings.bottomToolbar && isOnWebPage) {
+                    renderOmnibox(false)
                 }
-
-                    }
 
                 // Main Content Viewport - Unrestricted Touch & Fling Delivery
                 Box(Modifier.fillMaxSize().weight(1f)) {
+                    OneHandedReachContainer(enabled = settings.reachabilityEnabled && !isFullscreen) {
+                        val contentBox: @Composable () -> Unit = {
                             val activeSession = activeTab?.session
 
                             if (activeArticle != null) {
@@ -1702,7 +1430,11 @@ private fun SoulApp(
                                     coverImageUri = settings.homeCoverUri,
                                     onChangeCover = { homeCoverPicker.launch(arrayOf("image/*")) },
                                     onSearch = { raw ->
-                                        val target = normalizeAddress(raw, settings.searchEngine)
+                                        val target = upgradeToHttpsIfEnabled(
+                                            BangRegistry.resolve(raw, customSearchEngines)
+                                                ?: normalizeAddress(raw, settings.searchEngine),
+                                            settings.httpsOnlyMode
+                                        )
                                         if (target.isNotBlank()) navigateTo(target)
                                     },
                                     onOpenSpeedDial = { item -> navigateTo(item.url) },
@@ -1731,6 +1463,9 @@ private fun SoulApp(
                                     onOpenContainers = { showContainers = true },
                                     onOpenTabs = { showVisualTabs = true },
                                     onOpenMenu = { showMoreMenu = true },
+                                    onOpenSidebar = { showZenSidebar = true },
+                                    onOpenPrivacyShield = { showPrivacyShield = true },
+                                    trackersBlocked = AdblockFilterEngine.totalBlocked()
                                 )
                             } else if (splitViewState.isEnabled && splitViewState.secondaryTabId != null) {
                                 val secondaryTab = tabs.firstOrNull { it.id == splitViewState.secondaryTabId }
@@ -1790,230 +1525,132 @@ private fun SoulApp(
                                     }
                                 }
                             }
-
-                            // Floating TTS Player
-                            if (isTtsPlaying) {
-                                Box(
-                                    Modifier
-                                        .align(Alignment.TopCenter)
-                                        .padding(top = 10.dp)
-                                ) {
-                                    FloatingTtsPlayer(
-                                        speed = ttsSpeed,
-                                        onCycleSpeed = {
-                                            ttsSpeed = when (ttsSpeed) {
-                                                1.0f -> 1.25f
-                                                1.25f -> 1.5f
-                                                1.5f -> 2.0f
-                                                else -> 1.0f
-                                            }
-                                            activeArticle?.let {
-                                                ttsEngine.speak(it.paragraphs.joinToString("\n\n"), ttsSpeed)
-                                            }
-                                        },
-                                        onStop = {
-                                            ttsEngine.stop()
-                                            isTtsPlaying = false
-                                        }
-                                    )
-                                }
-                            }
                         }
+
+                        if (settings.edgeGesturesEnabled && isOnWebPage && !isFullscreen) {
+                            EdgeSwipeNavigationOverlay(
+                                canGoBack = canStepBack,
+                                canGoForward = activeTab?.canGoForward == true,
+                                onGoBack = {
+                                    if (activeTab?.session != null && activeTab.canGoBack) {
+                                        activeTab.session.goBack()
+                                    } else if (isOnWebPage) {
+                                        address = ""
+                                        navigateTo("about:blank")
+                                    }
+                                    HapticFeedbackEngine.tick(activeGeckoView)
+                                },
+                                onGoForward = {
+                                    activeTab?.session?.goForward()
+                                    HapticFeedbackEngine.tick(activeGeckoView)
+                                }
+                            ) {
+                                contentBox()
+                            }
+                        } else {
+                            contentBox()
+                        }
+                    }
+
+                    // Floating TTS Player
+                    if (isTtsPlaying) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 10.dp)
+                        ) {
+                            FloatingTtsPlayer(
+                                speed = ttsSpeed,
+                                onCycleSpeed = {
+                                    ttsSpeed = when (ttsSpeed) {
+                                        1.0f -> 1.25f
+                                        1.25f -> 1.5f
+                                        1.5f -> 2.0f
+                                        else -> 1.0f
+                                    }
+                                    activeArticle?.let {
+                                        ttsEngine.speak(it.paragraphs.joinToString("\n\n"), ttsSpeed)
+                                    }
+                                },
+                                onStop = {
+                                    ttsEngine.stop()
+                                    isTtsPlaying = false
+                                }
+                            )
+                        }
+                    }
+                }
+
                 if (showFindBar) {
                     FindInPageBar(
                         session = activeTab?.session,
                         onClose = { showFindBar = false }
                     )
                 }
-
-                if (!isFullscreen) {
-                    val navBtnSize = if (settings.compactMode) 34.dp else 38.dp
-                    val canStepBack = activeArticle != null || showFindBar || splitViewState.isEnabled ||
-                        activeTab?.canGoBack == true || (activeTab != null && activeTab.url != "about:blank")
-                    // Transparent Bottom Navigation Bar (Back | Forward | Containers | Home | Workspaces | Tabs [N] | New Tab (+))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = 10.dp,
-                                vertical = if (settings.compactMode) 3.dp else 6.dp
-                            )
-                            .shadow(0.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(SoulColors.NavBarBg)
-                            .border(1.dp, if (settings.isDarkMode) Color(0x40A855F7) else Color(0x40CBD5E1), RoundedCornerShape(24.dp))
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        // 1. Back Button
-                        IconButton(
-                            onClick = {
-                                when {
-                                    activeArticle != null -> {
-                                        activeArticle = null
-                                        ttsEngine.stop()
-                                        isTtsPlaying = false
-                                    }
-                                    showFindBar -> showFindBar = false
-                                    splitViewState.isEnabled -> splitViewState = SplitViewReducer.closeSplit()
-                                    activeTab?.session != null && activeTab.canGoBack -> activeTab.session.goBack()
-                                    activeTab != null && activeTab.url != "about:blank" -> {
-                                        address = ""
-                                        navigateTo("about:blank")
-                                    }
-                                }
-                                HapticFeedbackEngine.tick(activeGeckoView)
-                            },
-                            enabled = canStepBack,
-                            modifier = Modifier.size(navBtnSize)
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                "Back",
-                                tint = if (canStepBack) SoulColors.Text else SoulColors.Muted.copy(alpha = 0.4f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // 2. Forward Button
-                        IconButton(
-                            onClick = {
-                                activeTab?.session?.goForward()
-                                HapticFeedbackEngine.tick(activeGeckoView)
-                            },
-                            enabled = activeTab?.canGoForward == true,
-                            modifier = Modifier.size(navBtnSize)
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                "Forward",
-                                tint = if (activeTab?.canGoForward == true) SoulColors.Text else SoulColors.Muted.copy(alpha = 0.4f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        // 3. Container Switcher
-                        IconButton(
-                            onClick = {
-                                showContainers = true
-                                HapticFeedbackEngine.tick(activeGeckoView)
-                            },
-                            modifier = Modifier.size(navBtnSize)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.Layers,
-                                    "Containers",
-                                    tint = Color(activeContainer.color),
-                                    modifier = Modifier.size(21.dp)
-                                )
-                                Box(
-                                    Modifier
-                                        .size(6.dp)
-                                        .align(Alignment.BottomEnd)
-                                        .clip(CircleShape)
-                                        .background(Color(activeContainer.color))
-                                )
-                            }
-                        }
-
-                        // 4. Home Button
-                        IconButton(
-                            onClick = {
-                                if (activeArticle != null) {
-                                    activeArticle = null
-                                    ttsEngine.stop()
-                                    isTtsPlaying = false
-                                }
-                                if (splitViewState.isEnabled) {
-                                    splitViewState = SplitViewReducer.closeSplit()
-                                }
-                                if (activeTab == null) {
-                                    createTab()
-                                } else if (activeTab.url != "about:blank") {
-                                    address = ""
-                                    navigateTo("about:blank")
-                                }
-                                HapticFeedbackEngine.tick(activeGeckoView)
-                            },
-                            modifier = Modifier.size(navBtnSize)
-                        ) {
-                            Icon(
-                                Icons.Default.Home,
-                                "Home",
-                                tint = SoulColors.Lavender,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        // 5. Workspace Switcher
-                        IconButton(
-                            onClick = {
-                                showSpaces = true
-                                HapticFeedbackEngine.tick(activeGeckoView)
-                            },
-                            modifier = Modifier.size(navBtnSize)
-                        ) {
-                            Icon(
-                                Icons.Default.Workspaces,
-                                "Workspaces (${activeWorkspace.name})",
-                                tint = SoulColors.NeonPurple,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-
-                        // 6. Tabs Overview Counter Button
-                        IconButton(
-                            onClick = {
-                                showVisualTabs = true
-                                HapticFeedbackEngine.tick(activeGeckoView)
-                            },
-                            modifier = Modifier.size(navBtnSize)
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(22.dp)
-                                    .border(1.5.dp, SoulColors.Text, RoundedCornerShape(5.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (workspaceTabCount > 99) "99+" else "$workspaceTabCount",
-                                    color = SoulColors.Text,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        // 7. Add New Tab Button (Always Present)
-                        IconButton(
-                            onClick = {
-                                createTab()
-                                HapticFeedbackEngine.tick(activeGeckoView)
-                            },
-                            modifier = Modifier.size(navBtnSize)
-                        ) {
-                            Icon(
-                                Icons.Default.Add,
-                                "Add new tab",
-                                tint = SoulColors.Lavender,
-                                modifier = Modifier.size(23.dp)
-                            )
-                        }
-                    }
-                }
             }
         }
     }
 
-        // Visual Tabs Sheet (with live thumbnails & container indicators)
+        // Arc / Zen Command Sidebar Drawer
+        ZenCommandSidebarOverlay(
+            visible = showZenSidebar,
+            workspaces = workspaces,
+            activeWorkspace = activeWorkspace,
+            containers = containers,
+            tabs = tabs,
+            activeTabId = activeTabId,
+            speedDials = speedDials,
+            recentlyClosedCount = recentlyClosedTabs.size,
+            trackersBlockedCount = AdblockFilterEngine.totalBlocked(),
+            extensionCount = installedExtensions.count { !it.isBuiltIn },
+            onSelectWorkspace = { switchWorkspace(it) },
+            onOpenWorkspaceManager = { showSpaces = true },
+            onSelectTab = { selected ->
+                val targetContainer = containers.firstOrNull { it.id == selected.containerId } ?: activeContainer
+                if (targetContainer.isPrivate && activeContainer.id != targetContainer.id) {
+                    requestPrivateAccess {
+                        previousActiveTabId = activeTabId
+                        activeTabId = selected.id
+                        activeContainer = targetContainer
+                    }
+                } else {
+                    previousActiveTabId = activeTabId
+                    activeTabId = selected.id
+                    activeContainer = targetContainer
+                }
+            },
+            onCloseTab = { closeTab(it.id) },
+            onTogglePinTab = { togglePinTab(it.id) },
+            onSplitWithTab = { openTabInSplit(it.id) },
+            onReopenClosed = { reopenLastClosedTab() },
+            onNewTab = { createTab() },
+            onNewPrivateTab = { openPrivateTab() },
+            onOpenSpeedDial = { navigateTo(it.url) },
+            onOpenBookmarks = { showBookmarks = true },
+            onOpenHistory = {
+                history = HistoryStore.load(context)
+                showHistory = true
+            },
+            onOpenDownloads = { showDownloads = true },
+            onOpenReadingList = { showReadingList = true },
+            onOpenExtensions = { showExtensions = true },
+            onOpenPrivacyShield = { showPrivacyShield = true },
+            onOpenSettings = { showSettings = true },
+            onDismiss = { showZenSidebar = false }
+        )
+
+        // Visual Tabs Sheet (Firefox Mobile style Tab Tray with Normal/Private toggle & Grid/List)
         if (showVisualTabs) {
-            val currentWorkspaceTabs = tabs.filter { it.workspaceId == activeWorkspace.id }
+            val privateContainerIds = containers.filter { it.isPrivate }.map { it.id }.toSet()
+            val trayTabs = tabs.filter {
+                it.workspaceId == activeWorkspace.id || it.containerId in privateContainerIds
+            }
             VisualTabGridSheet(
-                tabs = currentWorkspaceTabs,
+                tabs = trayTabs,
                 containers = containers,
                 activeTabId = activeTabId,
+                activeWorkspaceName = activeWorkspace.name,
+                recentlyClosedCount = recentlyClosedTabs.size,
                 onSelectTab = { selected ->
                     val targetContainer = containers.firstOrNull { it.id == selected.containerId } ?: activeContainer
                     if (targetContainer.isPrivate && activeContainer.id != targetContainer.id) {
@@ -2029,7 +1666,17 @@ private fun SoulApp(
                     }
                 },
                 onCloseTab = { tabToClose -> closeTab(tabToClose.id) },
+                onTogglePinTab = { tabToPin -> togglePinTab(tabToPin.id) },
+                onSplitWithTab = { splitTab -> openTabInSplit(splitTab.id) },
+                onReopenClosed = { reopenLastClosedTab() },
+                onCloseAllTabs = { privateOnly ->
+                    val targets = trayTabs.filter {
+                        if (privateOnly) it.containerId in privateContainerIds else it.containerId !in privateContainerIds && !it.isPinned
+                    }
+                    targets.forEach { closeTab(it.id) }
+                },
                 onNewTab = { createTab() },
+                onNewPrivateTab = { openPrivateTab() },
                 onDismiss = { showVisualTabs = false }
             )
         }
@@ -2050,6 +1697,8 @@ private fun SoulApp(
                 paramsStripped = AdblockFilterEngine.totalBlocked() * 2,
                 currentHost = currentHost,
                 isSiteShieldEnabled = siteShieldEnabled,
+                permissionCount = permissionAuditRecords.size,
+                httpsOnlyEnabled = settings.httpsOnlyMode,
                 onToggleSiteShield = if (currentHost.isNotBlank()) {
                     {
                         val nextEnabled = !siteShieldEnabled
@@ -2070,6 +1719,7 @@ private fun SoulApp(
                         }
                     }
                 } else null,
+                onOpenPermissions = { showPermissionsManager = true },
                 onNukeAllData = {
                     tabs.forEach {
                         runCatching { it.session?.close() }
@@ -2203,6 +1853,8 @@ private fun SoulApp(
                 unreadReadingCount = readingListItems.count { !it.isRead },
                 trackersBlockedCount = AdblockFilterEngine.totalBlocked(),
                 offlineCount = offlineSnapshots.size,
+                extensionCount = installedExtensions.count { !it.isBuiltIn },
+                onOpenZenSidebar = { showZenSidebar = true },
                 onNewTab = { createTab() },
                 onNewPrivateTab = { openPrivateTab() },
                 onOpenTabs = { showVisualTabs = true },
@@ -2248,6 +1900,7 @@ private fun SoulApp(
                 onOpenBookmarks = { showBookmarks = true },
                 onOpenWorkspaces = { showSpaces = true },
                 onOpenContainers = { showContainers = true },
+                onOpenExtensions = { showExtensions = true },
                 onToggleDesktopMode = {
                     BrowserActions.setDesktopMode(activeTab?.session, !BrowserActions.isDesktopMode(activeTab?.session))
                 },
@@ -2435,7 +2088,19 @@ private fun SoulApp(
                     BrowserSettingsStore.save(context, updated)
                 },
                 onOpenCustomSearch = { showCustomSearchDialog = true },
+                onOpenPermissions = { showPermissionsManager = true },
                 onDismiss = { showSettings = false }
+            )
+        }
+
+        if (showPermissionsManager) {
+            PermissionsManagerDialog(
+                records = permissionAuditRecords,
+                onRevoke = { record ->
+                    permissionAuditRecords = PermissionAuditStore.revoke(context, record)
+                    Toast.makeText(context, "Revoked ${record.permissionName} for ${record.host}", Toast.LENGTH_SHORT).show()
+                },
+                onDismiss = { showPermissionsManager = false }
             )
         }
 
@@ -2852,211 +2517,3 @@ private fun SoulApp(
             )
         }
     }
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun HomePanel(
-    modifier: Modifier = Modifier,
-    activeWorkspace: BrowserWorkspace,
-    activeContainer: BrowserContainer,
-    speedDials: List<SpeedDialItem>,
-    trackersBlocked: Int,
-    unreadArticles: Int,
-    onOpen: (String) -> Unit,
-    onNewTab: () -> Unit,
-    onOpenSpeedDial: (SpeedDialItem) -> Unit,
-    onEditSpeedDial: (SpeedDialItem) -> Unit,
-    onAddSpeedDial: () -> Unit,
-    onOpenWorkspaces: () -> Unit = {},
-    onOpenContainers: () -> Unit = {},
-    onOpenPrivacyShield: () -> Unit,
-    onOpenReadingList: () -> Unit
-) {
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Image(
-            painter = painterResource(id = R.drawable.ic_soul_logo),
-            contentDescription = "Soul Browser Logo",
-            modifier = Modifier
-                .size(72.dp)
-                .clip(RoundedCornerShape(22.dp))
-        )
-        Spacer(Modifier.height(14.dp))
-        Text("Ether Browser", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SoulColors.Text)
-        Spacer(Modifier.height(4.dp))
-        Text("A quieter way to browse.", color = Muted, fontSize = 13.sp)
-
-        Spacer(Modifier.height(18.dp))
-
-        // Zen Status Chips (Workspace + Container + Shield + Reading list)
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                onClick = onOpenWorkspaces,
-                color = Panel,
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, SoulColors.Border),
-                shadowElevation = 1.dp
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.Workspaces, null, tint = SoulColors.NeonPurple, modifier = Modifier.size(13.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(activeWorkspace.name, color = SoulColors.Text, fontSize = 11.sp)
-                }
-            }
-
-            Surface(
-                onClick = onOpenContainers,
-                color = Panel,
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, SoulColors.Border),
-                shadowElevation = 1.dp
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(Color(activeContainer.color))
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (activeContainer.isPrivate) "${activeContainer.name} (Private)" else activeContainer.name,
-                        color = SoulColors.Text,
-                        fontSize = 11.sp
-                    )
-                }
-            }
-
-            Surface(
-                onClick = onOpenPrivacyShield,
-                color = Panel,
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, SoulColors.Border),
-                shadowElevation = 1.dp
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.Shield, null, tint = SoulColors.Mint, modifier = Modifier.size(13.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text("$trackersBlocked blocked", color = SoulColors.Mint, fontSize = 11.sp)
-                }
-            }
-
-            if (unreadArticles > 0) {
-                Surface(
-                    onClick = onOpenReadingList,
-                    color = Panel,
-                    shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, SoulColors.Border),
-                    shadowElevation = 1.dp
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.MenuBook, null, tint = SoulColors.Amber, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("$unreadArticles read later", color = SoulColors.Amber, fontSize = 11.sp)
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        // Speed Dial shortcuts grid
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(speedDials, key = { it.url }) { item ->
-                Column(
-                    Modifier
-                        .shadow(2.dp, RoundedCornerShape(14.dp))
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Panel)
-                        .border(1.dp, SoulColors.Border, RoundedCornerShape(14.dp))
-                        .combinedClickable(
-                            onClick = { onOpenSpeedDial(item) },
-                            onLongClick = { onEditSpeedDial(item) }
-                        )
-                        .padding(vertical = 12.dp, horizontal = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Lavender.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            item.title.take(1).uppercase(),
-                            color = Lavender,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        item.title,
-                        color = SoulColors.Text,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-
-            item {
-                Column(
-                    Modifier
-                        .shadow(1.dp, RoundedCornerShape(14.dp))
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Panel)
-                        .border(1.dp, SoulColors.Border, RoundedCornerShape(14.dp))
-                        .clickable { onAddSpeedDial() }
-                        .padding(vertical = 12.dp, horizontal = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .border(1.dp, Muted.copy(alpha = 0.5f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Add, "Add shortcut", tint = Muted, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text("Add", color = Muted, fontSize = 11.sp)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-        TextButton(onClick = onNewTab) {
-            Text("＋ Open new tab", color = Lavender, fontSize = 13.sp)
-        }
-    }
-}

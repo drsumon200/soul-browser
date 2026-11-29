@@ -57,4 +57,12 @@ class BrowserUrlTest {
         assertTrue(isExternalAppUri("intent://open#Intent;end"))
         assertFalse(isExternalAppUri("https://example.com"))
     }
+
+    @Test fun httpsOnlyUpgradesExternalHttpUrlsOnlyWhenEnabled() {
+        assertEquals("https://example.com/news", upgradeToHttpsIfEnabled("http://example.com/news", httpsOnly = true))
+        assertEquals("http://example.com/news", upgradeToHttpsIfEnabled("http://example.com/news", httpsOnly = false))
+        assertEquals("http://localhost:3000/test", upgradeToHttpsIfEnabled("http://localhost:3000/test", httpsOnly = true))
+        assertEquals("http://192.168.1.10/admin", upgradeToHttpsIfEnabled("http://192.168.1.10/admin", httpsOnly = true))
+        assertEquals("about:blank", upgradeToHttpsIfEnabled("about:blank", httpsOnly = true))
+    }
 }

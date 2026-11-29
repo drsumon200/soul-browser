@@ -52,6 +52,12 @@ class SoulPermissionDelegate(
             return GeckoResult.fromValue(value)
         }
 
+        val permShortName = when (perm.permission) {
+            PermissionDelegate.PERMISSION_GEOLOCATION -> "Location"
+            PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> "Notifications"
+            PermissionDelegate.PERMISSION_PERSISTENT_STORAGE -> "Persistent Storage"
+            else -> "Site Permission"
+        }
         val label = when (perm.permission) {
             PermissionDelegate.PERMISSION_GEOLOCATION -> "access your location"
             PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> "show notifications"
@@ -64,9 +70,11 @@ class SoulPermissionDelegate(
             .setTitle("Site permission")
             .setMessage("Allow $host to $label?")
             .setPositiveButton("Allow") { _, _ ->
+                PermissionAuditStore.record(context, host, permShortName, true)
                 result.complete(PermissionDelegate.ContentPermission.VALUE_ALLOW)
             }
             .setNegativeButton("Deny") { _, _ ->
+                PermissionAuditStore.record(context, host, permShortName, false)
                 result.complete(PermissionDelegate.ContentPermission.VALUE_DENY)
             }
             .setOnCancelListener {
@@ -107,13 +115,22 @@ class SoulPermissionDelegate(
                 return
             }
         }
+        val mediaPermName = when {
+            wantsVideo && wantsAudio -> "Camera & Mic"
+            wantsVideo -> "Camera"
+            else -> "Microphone"
+        }
         NativeAlertDialog.Builder(context)
             .setTitle("Media permission")
             .setMessage("Allow $host to use your $description?")
             .setPositiveButton("Allow") { _, _ ->
+                PermissionAuditStore.record(context, host, mediaPermName, true)
                 callback.grant(video?.firstOrNull(), audio?.firstOrNull())
             }
-            .setNegativeButton("Deny") { _, _ -> callback.reject() }
+            .setNegativeButton("Deny") { _, _ ->
+                PermissionAuditStore.record(context, host, mediaPermName, false)
+                callback.reject()
+            }
             .setOnCancelListener { callback.reject() }
             .show()
     }

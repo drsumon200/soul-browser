@@ -22,14 +22,39 @@ fun PrivacyDashboardSheet(
     paramsStripped: Int,
     currentHost: String = "",
     isSiteShieldEnabled: Boolean = true,
+    permissionCount: Int = 0,
+    httpsOnlyEnabled: Boolean = false,
     onToggleSiteShield: ((Boolean) -> Unit)? = null,
     onClearSiteData: (() -> Unit)? = null,
+    onOpenPermissions: (() -> Unit)? = null,
     onNukeAllData: () -> Unit,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SoulColors.Panel) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-            Text("Soul Privacy Shield", color = SoulColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Ether Privacy Shield",
+                    color = SoulColors.Text,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (httpsOnlyEnabled) {
+                    Surface(
+                        color = SoulColors.Mint.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            "HTTPS-Only",
+                            color = SoulColors.Mint,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatCard("Trackers Blocked", "$trackersBlocked", SoulColors.Lavender, Modifier.weight(1f))
@@ -79,7 +104,22 @@ fun PrivacyDashboardSheet(
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            if (onOpenPermissions != null) {
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = { onDismiss(); onOpenPermissions() },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        if (permissionCount > 0) "Manage Site Permissions ($permissionCount)" else "Manage Site Permissions",
+                        color = SoulColors.Text,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
             Button(
                 onClick = { onNukeAllData(); onDismiss() },
                 colors = ButtonDefaults.buttonColors(containerColor = SoulColors.Rose, contentColor = Color.White),

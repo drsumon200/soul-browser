@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.ViewSidebar
 import androidx.compose.material.icons.filled.Workspaces
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,10 +76,22 @@ internal fun ZenHomePanel(
     onOpenWorkspaces: () -> Unit,
     onOpenContainers: () -> Unit,
     onOpenTabs: () -> Unit,
-    onOpenMenu: () -> Unit
+    onOpenMenu: () -> Unit,
+    onOpenSidebar: () -> Unit = {},
+    onOpenPrivacyShield: () -> Unit = {},
+    trackersBlocked: Int = 0
 ) {
     var query by remember { mutableStateOf("") }
-    val accent = Color(0xFFAE83FF)
+    val activeWsIdx = workspaces.indexOfFirst { it.id == activeWorkspace.id }.coerceAtLeast(0)
+    val wsPreset = WorkspaceColorPalette.forWorkspaceIndex(activeWsIdx)
+    val greeting = remember {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        when {
+            hour < 12 -> "Good Morning!"
+            hour < 17 -> "Good Afternoon!"
+            else -> "Good Evening!"
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         AsyncImage(
@@ -102,9 +116,28 @@ internal fun ZenHomePanel(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Icon(painter = painterResource(R.drawable.ic_ethar_logo), contentDescription = "Ether Browser", tint = Color.Unspecified, modifier = Modifier.size(36.dp))
-                Spacer(Modifier.width(10.dp))
-                Text("Ether Browser", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                IconButton(onClick = onOpenSidebar, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Default.ViewSidebar, "Zen Sidebar", tint = Color.White)
+                }
+                Spacer(Modifier.width(4.dp))
+                Icon(painter = painterResource(R.drawable.ic_ethar_logo), contentDescription = "Ether Browser", tint = Color.Unspecified, modifier = Modifier.size(32.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Ether Browser", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (trackersBlocked > 0) {
+                    Surface(
+                        onClick = onOpenPrivacyShield,
+                        color = Color(0x4410B981),
+                        shape = RoundedCornerShape(10.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x662DD4BF))
+                    ) {
+                        Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Shield, null, tint = Color(0xFF5EEAD4), modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("$trackersBlocked", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
                 Surface(
                     onClick = onOpenTabs,
                     color = Color.White.copy(alpha = 0.10f),
@@ -128,12 +161,14 @@ internal fun ZenHomePanel(
                     .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                workspaces.forEach { workspace ->
+                workspaces.forEachIndexed { idx, workspace ->
                     val selected = workspace.id == activeWorkspace.id
+                    val preset = WorkspaceColorPalette.forWorkspaceIndex(idx)
                     Surface(
                         onClick = { onSwitchWorkspace(workspace) },
-                        color = if (selected) Color(0xFF5942B4) else Color.Transparent,
-                        shape = RoundedCornerShape(24.dp)
+                        color = if (selected) preset.accent.copy(alpha = 0.45f) else Color.Transparent,
+                        shape = RoundedCornerShape(24.dp),
+                        border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, preset.accent.copy(alpha = 0.7f)) else null
                     ) {
                         Row(
                             Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
@@ -162,7 +197,7 @@ internal fun ZenHomePanel(
 
             Spacer(Modifier.height(30.dp))
             Text(
-                "Good Morning!",
+                greeting,
                 color = Color.White,
                 fontSize = 39.sp,
                 fontFamily = FontFamily.Cursive,
