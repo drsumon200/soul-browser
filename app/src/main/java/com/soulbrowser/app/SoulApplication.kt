@@ -41,9 +41,9 @@ object GeckoRuntimeProvider {
                             ContentBlocking.AntiTracking.FINGERPRINTING
                     )
                     .cookieBehavior(
-                        ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
+                        ContentBlocking.CookieBehavior.ACCEPT_NON_TRACKERS
                     )
-                    .cookiePurging(true)
+                    .cookiePurging(false)
                     .bounceTrackingProtectionMode(
                         ContentBlocking.BounceTrackingProtectionMode
                             .BOUNCE_TRACKING_PROTECTION_MODE_ENABLED

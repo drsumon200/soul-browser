@@ -67,6 +67,7 @@ internal fun ZenHomePanel(
     tabCount: Int,
     coverImageUri: String?,
     onChangeCover: () -> Unit,
+    onResetCover: () -> Unit = {},
     onSearch: (String) -> Unit,
     onOpenSpeedDial: (SpeedDialItem) -> Unit,
     onEditSpeedDial: (SpeedDialItem) -> Unit,
@@ -343,20 +344,42 @@ internal fun ZenHomePanel(
             }
             Spacer(Modifier.height(18.dp))
         }
-        Surface(
-            onClick = onChangeCover,
-            color = Color(0xB8202030),
-            shape = CircleShape,
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.42f)),
-            shadowElevation = 6.dp,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp)
+        Row(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                Icons.Default.Settings,
-                contentDescription = "Change cover photo",
-                tint = Color.White,
-                modifier = Modifier.padding(11.dp).size(19.dp)
-            )
+            if (coverImageUri != null) {
+                Surface(
+                    onClick = onResetCover,
+                    color = Color(0xB8202030),
+                    shape = CircleShape,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.42f)),
+                    shadowElevation = 6.dp
+                ) {
+                    Text(
+                        "Reset",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+            }
+            Surface(
+                onClick = onChangeCover,
+                color = Color(0xB8202030),
+                shape = CircleShape,
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.42f)),
+                shadowElevation = 6.dp
+            ) {
+                Icon(
+                    Icons.Default.Settings,
+                    contentDescription = "Change cover photo",
+                    tint = Color.White,
+                    modifier = Modifier.padding(11.dp).size(19.dp)
+                )
+            }
         }
     }
 }

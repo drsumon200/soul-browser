@@ -466,6 +466,8 @@ private fun SoulApp(
     var showContainers by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
     var confirmClearContainer by remember { mutableStateOf<BrowserContainer?>(null) }
+    var confirmDeleteContainer by remember { mutableStateOf<BrowserContainer?>(null) }
+    var isBottomBarVisible by remember { mutableStateOf(true) }
     var createDialog by remember { mutableStateOf<String?>(null) }
     var newName by remember { mutableStateOf("") }
     var newContainerPrivate by remember { mutableStateOf(false) }
@@ -661,8 +663,13 @@ private fun SoulApp(
                         if (current.id == tabId) current.copy(isLoading = false, progress = 100) else current
                     }
                     if (success && tabId == activeTabId) {
-                        activeGeckoView?.let { gv ->
-                            TabThumbnailCache.captureFromView(tabId, gv)
+                        val isPrivateTab = tabs.firstOrNull { it.id == tabId }?.let { t ->
+                            containers.firstOrNull { it.id == t.containerId }?.isPrivate == true
+                        } == true
+                        if (!isPrivateTab) {
+                            activeGeckoView?.let { gv ->
+                                TabThumbnailCache.captureFromView(tabId, gv)
+                            }
                         }
                     }
                 },
@@ -702,14 +709,79 @@ private fun SoulApp(
                     browserViewModel.persistCurrentTabs()
                 },
                 onExternalResponse = { response ->
-                    runCatching { pendingDownload?.body?.close() }
-                    pendingDownload = response
-                    runCatching {
-                        downloadPicker.launch(extractDownloadFileName(response))
-                    }.onFailure {
-                        runCatching { response.body?.close() }
-                        pendingDownload = null
-                        Toast.makeText(context, "Unable to open download picker", Toast.LENGTH_SHORT).show()
+                    val body = response.body
+                    if (body == null) {
+                        Toast.makeText(context, "Download failed: empty response", Toast.LENGTH_SHORT).show()
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val appContext = context.applicationContext
+                        val fileName = extractDownloadFileName(response)
+                        val mime = response.headers.entries
+                            .firstOrNull { it.key.equals("content-type", true) }?.value ?: "*/*"
+                        Toast.makeText(appContext, "Downloading $fileName…", Toast.LENGTH_SHORT).show()
+                        coroutineScope.launch(Dispatchers.IO) {
+                            var totalBytes = 0L
+                            var savedUri: Uri? = null
+                            val saved = try {
+                                val values = android.content.ContentValues().apply {
+                                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
+                                    put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
+                                    put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                                }
+                                val resolver = appContext.contentResolver
+                                val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                                    ?: error("Cannot create download entry")
+                                savedUri = uri
+                                resolver.openOutputStream(uri)?.use { sink ->
+                                    body.use { source ->
+                                        val buffer = ByteArray(8192)
+                                        var read: Int
+                                        while (source.read(buffer).also { read = it } >= 0) {
+                                            sink.write(buffer, 0, read)
+                                            totalBytes += read
+                                        }
+                                    }
+                                } ?: error("Cannot open output stream")
+                                values.clear()
+                                values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                                resolver.update(uri, values, null, null)
+                                DownloadHistoryStore.add(
+                                    appContext,
+                                    DownloadRecord(
+                                        id = UUID.randomUUID().toString(),
+                                        fileName = fileName,
+                                        contentUri = uri.toString(),
+                                        mimeType = mime,
+                                        sizeBytes = totalBytes
+                                    )
+                                )
+                                true
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                savedUri?.let { runCatching { appContext.contentResolver.delete(it, null, null) } }
+                                false
+                            } finally {
+                                runCatching { body.close() }
+                            }
+                            withContext(Dispatchers.Main) {
+                                downloadRecords = DownloadHistoryStore.load(appContext)
+                                Toast.makeText(
+                                    appContext,
+                                    if (saved) "Downloaded: $fileName" else "Download failed",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    } else {
+                        runCatching { pendingDownload?.body?.close() }
+                        pendingDownload = response
+                        runCatching {
+                            downloadPicker.launch(extractDownloadFileName(response))
+                        }.onFailure {
+                            runCatching { response.body?.close() }
+                            pendingDownload = null
+                            Toast.makeText(context, "Unable to open download picker", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 },
                 onNavigationState = { tabId, canGoBack, canGoForward ->
@@ -1305,7 +1377,11 @@ private fun SoulApp(
         Scaffold(
             containerColor = Ink,
             bottomBar = {
-                if (!isFullscreen) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !isFullscreen && (isBottomBarVisible || !isOnWebPage),
+                    enter = androidx.compose.animation.slideInVertically(initialOffsetY = { it }) + androidx.compose.animation.fadeIn(),
+                    exit = androidx.compose.animation.slideOutVertically(targetOffsetY = { it }) + androidx.compose.animation.fadeOut()
+                ) {
                     Column(Modifier.fillMaxWidth()) {
                         if (settings.bottomToolbar && isOnWebPage) {
                             renderOmnibox(true)
@@ -1393,7 +1469,35 @@ private fun SoulApp(
                 }
 
                 // Main Content Viewport - Unrestricted Touch & Fling Delivery
-                Box(Modifier.fillMaxSize().weight(1f)) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .weight(1f)
+                        .pointerInput(isOnWebPage) {
+                            if (!isOnWebPage) {
+                                isBottomBarVisible = true
+                                return@pointerInput
+                            }
+                            awaitPointerEventScope {
+                                var lastY = Float.NaN
+                                while (true) {
+                                    val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull()
+                                    if (change != null && change.pressed) {
+                                        val y = change.position.y
+                                        if (!lastY.isNaN()) {
+                                            val dy = y - lastY
+                                            if (dy < -14f) isBottomBarVisible = false
+                                            else if (dy > 14f) isBottomBarVisible = true
+                                        }
+                                        lastY = y
+                                    } else {
+                                        lastY = Float.NaN
+                                    }
+                                }
+                            }
+                        }
+                ) {
                     OneHandedReachContainer(enabled = settings.reachabilityEnabled && !isFullscreen) {
                         val contentBox: @Composable () -> Unit = {
                             val activeSession = activeTab?.session
@@ -1429,6 +1533,11 @@ private fun SoulApp(
                                     tabCount = workspaceTabCount,
                                     coverImageUri = settings.homeCoverUri,
                                     onChangeCover = { homeCoverPicker.launch(arrayOf("image/*")) },
+                                    onResetCover = {
+                                        settings = settings.copy(homeCoverUri = null)
+                                        BrowserSettingsStore.save(context, settings)
+                                        Toast.makeText(context, "Wallpaper reset to default", Toast.LENGTH_SHORT).show()
+                                    },
                                     onSearch = { raw ->
                                         val target = upgradeToHttpsIfEnabled(
                                             BangRegistry.resolve(raw, customSearchEngines)
@@ -2025,6 +2134,30 @@ private fun SoulApp(
                         }
                     }
                 },
+                onInstallCustomUrl = { addonUrl ->
+                    if (!isInstallingExtension) {
+                        isInstallingExtension = true
+                        runCatching {
+                            runtime.webExtensionController.install(
+                                addonUrl,
+                                WebExtensionController.INSTALLATION_METHOD_MANAGER
+                            ).accept(
+                                {
+                                    isInstallingExtension = false
+                                    refreshInstalledExtensions()
+                                    Toast.makeText(context, "Extension installed", Toast.LENGTH_SHORT).show()
+                                },
+                                { error ->
+                                    isInstallingExtension = false
+                                    Toast.makeText(context, "Extension install failed: ${error?.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+                                }
+                            )
+                        }.onFailure { error ->
+                            isInstallingExtension = false
+                            Toast.makeText(context, "Extension install failed: ${error?.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
                 onToggle = { extension, enable ->
                     val operation = if (enable) {
                         runtime.webExtensionController.enable(extension, WebExtensionController.EnableSource.USER)
@@ -2187,7 +2320,20 @@ private fun SoulApp(
                     }
                     if (item.isPrivate) requestPrivateAccess(action) else action()
                 },
-                onClear = { confirmClearContainer = it },
+                onClear = { target ->
+                    if (target.isPrivate) {
+                        requestPrivateAccess { confirmClearContainer = target }
+                    } else {
+                        confirmClearContainer = target
+                    }
+                },
+                onDelete = { target ->
+                    if (target.isPrivate) {
+                        requestPrivateAccess { confirmDeleteContainer = target }
+                    } else {
+                        confirmDeleteContainer = target
+                    }
+                },
                 onCreate = {
                     createDialog = "container"
                     newName = ""
@@ -2236,6 +2382,52 @@ private fun SoulApp(
                 },
                 dismissButton = {
                     TextButton(onClick = { confirmClearContainer = null }) { Text("Cancel", color = Muted) }
+                }
+            )
+        }
+
+        confirmDeleteContainer?.let { targetContainer ->
+            AlertDialog(
+                onDismissRequest = { confirmDeleteContainer = null },
+                containerColor = Panel,
+                title = { Text("Delete ${targetContainer.name}?", color = SoulColors.Text) },
+                text = {
+                    Text(
+                        "This permanently deletes the container, closes its tabs, and clears its cookies and site data.",
+                        color = SoulColors.Text
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val removedIds = tabs.filter { it.containerId == targetContainer.id }.map { it.id }.toSet()
+                            tabs.filter { it.containerId == targetContainer.id }.forEach { runCatching { it.session?.close() } }
+                            tabs = tabs.filterNot { it.containerId == targetContainer.id }
+                            if (!targetContainer.isPrivate) {
+                                runtime.storageController.clearDataForSessionContext(targetContainer.id)
+                            }
+                            val remainingContainers = containers.filterNot { it.id == targetContainer.id }
+                            if (remainingContainers.isNotEmpty()) {
+                                containers = remainingContainers
+                                SoulStore.saveContainers(context, remainingContainers)
+                                if (activeContainer.id == targetContainer.id) {
+                                    activeContainer = remainingContainers.first()
+                                }
+                            }
+                            browserViewModel.persistCurrentTabs()
+                            if (activeTabId in removedIds) {
+                                activeTabId = null
+                                createTab(containerOverride = activeContainer)
+                            }
+                            confirmDeleteContainer = null
+                            Toast.makeText(context, "${targetContainer.name} deleted", Toast.LENGTH_SHORT).show()
+                        }
+                    ) {
+                        Text("Delete", color = SoulColors.Rose)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDeleteContainer = null }) { Text("Cancel", color = Muted) }
                 }
             )
         }

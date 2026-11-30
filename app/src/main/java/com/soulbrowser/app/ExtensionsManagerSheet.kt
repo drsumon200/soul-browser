@@ -41,6 +41,7 @@ internal fun ExtensionsManagerSheet(
     extensions: List<WebExtension>,
     isInstalling: Boolean,
     onInstallUblock: () -> Unit,
+    onInstallCustomUrl: (String) -> Unit = {},
     onToggle: (WebExtension, Boolean) -> Unit,
     onUninstall: (WebExtension) -> Unit,
     onDismiss: () -> Unit
@@ -113,7 +114,43 @@ internal fun ExtensionsManagerSheet(
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(14.dp))
+            var customAddonUrl by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+            Surface(
+                color = SoulColors.Panel2,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, SoulColors.Border)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    Text("INSTALL ANY FIREFOX ADD-ON (.XPI)", color = SoulColors.Lavender, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    androidx.compose.material3.OutlinedTextField(
+                        value = customAddonUrl,
+                        onValueChange = { customAddonUrl = it },
+                        placeholder = { Text("https://addons.mozilla.org/.../addon.xpi", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            val trimmed = customAddonUrl.trim()
+                            if (trimmed.isNotBlank() && isHttpUrl(trimmed)) {
+                                onInstallCustomUrl(trimmed)
+                                customAddonUrl = ""
+                            }
+                        },
+                        enabled = !isInstalling && customAddonUrl.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = SoulColors.Lavender, contentColor = Color.White),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Install from URL", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
             Text("INSTALLED EXTENSIONS", color = SoulColors.Lavender, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
 

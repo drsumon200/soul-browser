@@ -200,8 +200,11 @@ fun VisualTabGridSheet(
                     items(displayedTabs, key = { it.id }) { tab ->
                         val current = tab.id == activeTabId
                         val container = containers.firstOrNull { it.id == tab.containerId }
+                        val isPrivateTab = container?.isPrivate == true
                         val containerColor = Color(container?.color ?: 0xFF6366F1)
-                        val thumb = remember(tab.id) { TabThumbnailCache.get(tab.id)?.asImageBitmap() }
+                        val thumb = remember(tab.id, isPrivateTab) {
+                            if (isPrivateTab) null else TabThumbnailCache.get(tab.id)?.asImageBitmap()
+                        }
 
                         Column(
                             Modifier
@@ -233,7 +236,7 @@ fun VisualTabGridSheet(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    tab.title.ifBlank { "New Tab" },
+                                    if (isPrivateTab) "Private Tab (Locked)" else tab.title.ifBlank { "New Tab" },
                                     color = SoulColors.Text,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -276,7 +279,26 @@ fun VisualTabGridSheet(
                                 }
                             }
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                if (thumb != null) {
+                                if (isPrivateTab) {
+                                    Column(
+                                        Modifier.padding(10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Lock,
+                                            contentDescription = "Locked",
+                                            tint = SoulColors.Rose,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            "Verify to view",
+                                            color = SoulColors.Muted,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                } else if (thumb != null) {
                                     Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 } else {
                                     Column(

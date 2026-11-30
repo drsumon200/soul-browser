@@ -409,7 +409,8 @@ private fun SidebarTabRow(
     onSplit: () -> Unit,
     onClose: () -> Unit
 ) {
-    val host = extractDisplayHost(tab.url).ifBlank { if (tab.url == "about:blank") "New Tab" else tab.url }
+    val isPrivate = container?.isPrivate == true
+    val host = if (isPrivate) "Locked · Verify to view" else extractDisplayHost(tab.url).ifBlank { if (tab.url == "about:blank") "New Tab" else tab.url }
     val containerColor = Color(container?.color ?: 0xFFA855F7)
 
     Surface(
@@ -436,7 +437,7 @@ private fun SidebarTabRow(
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    tab.title.ifBlank { "New Tab" },
+                    if (isPrivate) "Private Tab (Locked)" else tab.title.ifBlank { "New Tab" },
                     color = SoulColors.Text,
                     fontSize = 13.sp,
                     fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,

@@ -59,10 +59,10 @@ internal fun ZenBottomNavigationPill(
             .navigationBarsPadding()
             .padding(horizontal = 10.dp, vertical = if (compactMode) 3.dp else 6.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(SoulColors.NavBarBg)
+            .background(Color.Transparent)
             .border(
                 1.dp,
-                if (isDarkMode) workspaceAccent.copy(alpha = 0.32f) else Color(0x40CBD5E1),
+                if (isDarkMode) workspaceAccent.copy(alpha = 0.25f) else Color(0x3094A3B8),
                 RoundedCornerShape(24.dp)
             )
             .padding(horizontal = 4.dp, vertical = 2.dp),
@@ -107,10 +107,6 @@ internal fun ZenBottomNavigationPill(
                         .background(Color(activeContainer.color))
                 )
             }
-        }
-
-        IconButton(onClick = onHome, modifier = Modifier.size(navBtnSize)) {
-            Icon(Icons.Default.Home, "Home", tint = SoulColors.Lavender, modifier = Modifier.size(21.dp))
         }
 
         IconButton(onClick = onOpenWorkspaces, modifier = Modifier.size(navBtnSize)) {

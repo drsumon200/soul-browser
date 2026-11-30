@@ -130,6 +130,7 @@ internal fun ZenContainerSheet(
     activeContainer: BrowserContainer,
     onSelect: (BrowserContainer) -> Unit,
     onClear: (BrowserContainer) -> Unit,
+    onDelete: (BrowserContainer) -> Unit = {},
     onCreate: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -187,6 +188,11 @@ internal fun ZenContainerSheet(
                         }
                         IconButton(onClick = { onClear(container) }) {
                             Icon(Icons.Default.DeleteOutline, "Clear container data", tint = SoulColors.Muted, modifier = Modifier.size(19.dp))
+                        }
+                        if (containers.size > 1 && container.id != "personal") {
+                            IconButton(onClick = { onDelete(container) }) {
+                                Icon(Icons.Default.DeleteOutline, "Delete container", tint = SoulColors.Rose, modifier = Modifier.size(19.dp))
+                            }
                         }
                     }
                 }
