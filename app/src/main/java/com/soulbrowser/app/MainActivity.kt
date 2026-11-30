@@ -190,6 +190,21 @@ private fun resolveCleanMimeType(fileName: String, rawHeaderMime: String?): Stri
     return fromExt ?: "application/octet-stream"
 }
 
+private fun enqueueSystemDownload(context: Context, url: String, fileName: String) {
+    runCatching {
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val request = android.app.DownloadManager.Request(Uri.parse(url))
+            .setTitle(fileName)
+            .setDescription("Downloading file")
+            .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, fileName)
+        dm.enqueue(request)
+        Toast.makeText(context, "Downloading $fileName…", Toast.LENGTH_SHORT).show()
+    }.onFailure {
+        Toast.makeText(context, "Download failed", Toast.LENGTH_SHORT).show()
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SoulApp(
@@ -756,13 +771,21 @@ private fun SoulApp(
                         .firstOrNull { it.key.equals("content-type", true) }
                         ?.value?.substringBefore(';')?.trim()?.lowercase().orEmpty()
                     val cleanUriPath = response.uri.substringBefore('?').substringBefore('#')
-                    if (rawMime == "application/x-xpinstall" || cleanUriPath.endsWith(".xpi", ignoreCase = true)) {
+                    val guessedName = extractDownloadFileName(response)
+                    if (rawMime == "application/x-xpinstall" ||
+                        cleanUriPath.endsWith(".xpi", ignoreCase = true) ||
+                        guessedName.endsWith(".xpi", ignoreCase = true)
+                    ) {
                         runCatching { response.body?.close() }
                         installExtensionFromUrl(response.uri)
                     } else {
                         val body = response.body
                         if (body == null) {
-                            Toast.makeText(context, "Download failed: empty response", Toast.LENGTH_SHORT).show()
+                            if (isHttpUrl(response.uri)) {
+                                enqueueSystemDownload(context, response.uri, guessedName)
+                            } else {
+                                Toast.makeText(context, "Download failed: empty response", Toast.LENGTH_SHORT).show()
+                            }
                         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             val appContext = context.applicationContext
                             val fileName = extractDownloadFileName(response)
@@ -1794,7 +1817,7 @@ private fun SoulApp(
             onOpenWorkspaceManager = { showSpaces = true },
             onSelectTab = { selected ->
                 val targetContainer = containers.firstOrNull { it.id == selected.containerId } ?: activeContainer
-                if (targetContainer.isPrivate && activeContainer.id != targetContainer.id) {
+                if (targetContainer.isPrivate && selected.id != activeTabId) {
                     requestPrivateAccess {
                         previousActiveTabId = activeTabId
                         activeTabId = selected.id
@@ -1840,7 +1863,7 @@ private fun SoulApp(
                 recentlyClosedCount = recentlyClosedTabs.size,
                 onSelectTab = { selected ->
                     val targetContainer = containers.firstOrNull { it.id == selected.containerId } ?: activeContainer
-                    if (targetContainer.isPrivate && activeContainer.id != targetContainer.id) {
+                    if (targetContainer.isPrivate && selected.id != activeTabId) {
                         requestPrivateAccess {
                             previousActiveTabId = activeTabId
                             activeTabId = selected.id
@@ -2284,6 +2307,16 @@ private fun SoulApp(
                 element = element,
                 onOpenNewTab = { createTab(it) },
                 onOpenPrivateTab = { url -> openPrivateTab(url) },
+                onDownloadUrl = { url ->
+                    if (isHttpUrl(url)) {
+                        val name = Uri.parse(url).lastPathSegment
+                            ?.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                            ?.takeIf { it.isNotBlank() } ?: "download"
+                        enqueueSystemDownload(context, url, name)
+                    } else {
+                        Toast.makeText(context, "Cannot download this link directly", Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onCopyUrl = {
                     BrowserActions.copyToClipboard(context, it)
                     Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
@@ -2449,10 +2482,18 @@ private fun SoulApp(
                             }
                             val remainingContainers = containers.filterNot { it.id == targetContainer.id }
                             if (remainingContainers.isNotEmpty()) {
+                                val fallbackContainer = remainingContainers.first()
                                 containers = remainingContainers
                                 SoulStore.saveContainers(context, remainingContainers)
+                                workspaces = workspaces.map { ws ->
+                                    if (ws.containerId == targetContainer.id) ws.copy(containerId = fallbackContainer.id) else ws
+                                }
+                                SoulStore.saveWorkspaces(context, workspaces)
+                                if (activeWorkspace.containerId == targetContainer.id) {
+                                    activeWorkspace = activeWorkspace.copy(containerId = fallbackContainer.id)
+                                }
                                 if (activeContainer.id == targetContainer.id) {
-                                    activeContainer = remainingContainers.first()
+                                    activeContainer = fallbackContainer
                                 }
                             }
                             browserViewModel.persistCurrentTabs()

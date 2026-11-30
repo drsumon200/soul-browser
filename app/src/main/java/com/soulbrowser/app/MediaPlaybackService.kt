@@ -82,6 +82,11 @@ class MediaPlaybackService : Service() {
         }
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         runCatching {
             if (wakeLock?.isHeld == true) wakeLock?.release()

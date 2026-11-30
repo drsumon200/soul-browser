@@ -20,6 +20,7 @@ fun BrowserContextMenuDialog(
     element: GeckoSession.ContentDelegate.ContextElement,
     onOpenNewTab: (String) -> Unit,
     onOpenPrivateTab: (String) -> Unit,
+    onDownloadUrl: (String) -> Unit = {},
     onCopyUrl: (String) -> Unit,
     onShareUrl: (String) -> Unit,
     onDismiss: () -> Unit
@@ -41,6 +42,7 @@ fun BrowserContextMenuDialog(
                 if (linkUrl != null) {
                     ContextMenuAction("Open link in new tab") { onOpenNewTab(linkUrl); onDismiss() }
                     ContextMenuAction("Open link in private tab") { onOpenPrivateTab(linkUrl); onDismiss() }
+                    ContextMenuAction("Download link") { onDownloadUrl(linkUrl); onDismiss() }
                     ContextMenuAction("Copy link address") { onCopyUrl(linkUrl); onDismiss() }
                     ContextMenuAction("Share link") { onShareUrl(linkUrl); onDismiss() }
                 }
@@ -52,6 +54,7 @@ fun BrowserContextMenuDialog(
                         else -> "media"
                     }
                     ContextMenuAction("Open $label in new tab") { onOpenNewTab(mediaUrl); onDismiss() }
+                    ContextMenuAction("Download $label") { onDownloadUrl(mediaUrl); onDismiss() }
                     ContextMenuAction("Copy $label URL") { onCopyUrl(mediaUrl); onDismiss() }
                 }
             }

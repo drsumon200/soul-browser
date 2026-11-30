@@ -130,6 +130,26 @@ internal fun ExtensionsManagerSheet(
                 Text("Browse Firefox Add-ons Store", fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
 
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { onInstallCustomUrl("https://addons.mozilla.org/firefox/downloads/latest/darkreader/latest.xpi") },
+                    enabled = !isInstalling,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("+ Dark Reader", color = SoulColors.Text, fontSize = 11.5.sp)
+                }
+                OutlinedButton(
+                    onClick = { onInstallCustomUrl("https://addons.mozilla.org/firefox/downloads/latest/privacy-badger17/latest.xpi") },
+                    enabled = !isInstalling,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("+ Privacy Badger", color = SoulColors.Text, fontSize = 11.5.sp)
+                }
+            }
+
             Spacer(Modifier.height(12.dp))
             var customAddonUrl by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
             Surface(

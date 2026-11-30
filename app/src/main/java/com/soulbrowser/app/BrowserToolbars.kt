@@ -59,7 +59,7 @@ internal fun ZenBottomNavigationPill(
             .navigationBarsPadding()
             .padding(horizontal = 8.dp, vertical = if (compactMode) 2.dp else 4.dp)
             .clip(RoundedCornerShape(26.dp))
-            .background(Color.Transparent)
+            .background(if (isDarkMode) Color(0x38140D26) else Color(0x45FFFFFF))
             .border(
                 1.dp,
                 if (isDarkMode) workspaceAccent.copy(alpha = 0.25f) else Color(0x3094A3B8),
