@@ -152,51 +152,7 @@ internal fun ZenHomePanel(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(Color(0xCC171D36))
-                    .padding(5.dp)
-                    .horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                workspaces.forEachIndexed { idx, workspace ->
-                    val selected = workspace.id == activeWorkspace.id
-                    val preset = WorkspaceColorPalette.forWorkspaceIndex(idx)
-                    Surface(
-                        onClick = { onSwitchWorkspace(workspace) },
-                        color = if (selected) preset.accent.copy(alpha = 0.45f) else Color.Transparent,
-                        shape = RoundedCornerShape(24.dp),
-                        border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, preset.accent.copy(alpha = 0.7f)) else null
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                if (workspace.name.equals("personal", true)) Icons.Default.Home else Icons.Default.Workspaces,
-                                null,
-                                tint = if (selected) Color.White else Color(0xFFB9B8D2),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(7.dp))
-                            Text(workspace.name, color = Color.White, fontSize = 13.sp, maxLines = 1)
-                            if (selected) {
-                                Spacer(Modifier.width(4.dp))
-                                Icon(Icons.Default.ExpandMore, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-                    Spacer(Modifier.width(5.dp))
-                }
-                Surface(onClick = onOpenWorkspaces, color = Color.White.copy(alpha = 0.08f), shape = CircleShape) {
-                    Icon(Icons.Default.Add, "Add workspace", tint = Color.White, modifier = Modifier.padding(9.dp).size(18.dp))
-                }
-            }
-
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.height(44.dp))
             Text(
                 greeting,
                 color = Color.White,
@@ -298,51 +254,7 @@ internal fun ZenHomePanel(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-            Surface(
-                color = Color(0xC92A2B48),
-                shape = RoundedCornerShape(22.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.13f))
-            ) {
-                Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Layers, null, tint = Color(0xFF55D6A3), modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Containers", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        Text("Manage  ›", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, modifier = Modifier.clickable(onClick = onOpenContainers))
-                    }
-                    Spacer(Modifier.height(9.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        containers.forEach { container ->
-                            val selected = container.id == activeContainer.id
-                            Surface(
-                                onClick = { onSelectContainer(container) },
-                                color = Color(container.color).copy(alpha = if (selected) 0.82f else 0.34f),
-                                shape = RoundedCornerShape(16.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = if (selected) 0.35f else 0.12f))
-                            ) {
-                                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(if (container.isPrivate) Icons.Default.Layers else Icons.Default.BusinessCenter, null, tint = Color.White, modifier = Modifier.size(17.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Column {
-                                        Text(container.name, color = Color.White, fontSize = 12.sp, maxLines = 1)
-                                        Text(if (container.isPrivate) "Private" else if (selected) "Active" else "Container", color = Color.White.copy(alpha = 0.75f), fontSize = 10.sp)
-                                    }
-                                    if (selected) {
-                                        Spacer(Modifier.width(5.dp))
-                                        Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(15.dp))
-                                    }
-                                }
-                            }
-                        }
-                        Surface(onClick = onOpenContainers, color = Color.White.copy(alpha = 0.09f), shape = RoundedCornerShape(16.dp)) {
-                            Icon(Icons.Default.Add, "New container", tint = Color.White, modifier = Modifier.padding(14.dp).size(18.dp))
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(24.dp))
         }
         Row(
             modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp),

@@ -166,10 +166,28 @@ private fun extractDownloadFileName(response: WebResponse): String {
             ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
     }
     val rawName = fromHeader ?: Uri.parse(response.uri).lastPathSegment
-    return rawName
+    val cleanBase = rawName
         ?.replace(Regex("[^A-Za-z0-9._-]"), "_")
         ?.takeIf { it.isNotBlank() }
         ?: "download"
+    if ('.' in cleanBase) return cleanBase
+    val rawMime = response.headers.entries
+        .firstOrNull { it.key.equals("content-type", ignoreCase = true) }
+        ?.value?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(rawMime)
+    return if (!ext.isNullOrBlank()) "$cleanBase.$ext" else cleanBase
+}
+
+private fun resolveCleanMimeType(fileName: String, rawHeaderMime: String?): String {
+    val cleaned = rawHeaderMime?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    if (cleaned.isNotBlank() && cleaned != "*/*" && cleaned != "application/octet-stream" && '/' in cleaned) {
+        return cleaned
+    }
+    val ext = fileName.substringAfterLast('.', "").lowercase()
+    val fromExt = if (ext.isNotBlank()) {
+        android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+    } else null
+    return fromExt ?: "application/octet-stream"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -243,6 +261,31 @@ private fun SoulApp(
                 Toast.makeText(context, "Could not load extensions: ${error?.message ?: "unknown error"}", Toast.LENGTH_SHORT).show()
             }
         )
+    }
+
+    fun installExtensionFromUrl(addonUrl: String, successLabel: String = "Extension installed") {
+        if (isInstallingExtension) return
+        isInstallingExtension = true
+        Toast.makeText(context, "Installing extension…", Toast.LENGTH_SHORT).show()
+        runCatching {
+            runtime.webExtensionController.install(
+                addonUrl,
+                WebExtensionController.INSTALLATION_METHOD_MANAGER
+            ).accept(
+                {
+                    isInstallingExtension = false
+                    refreshInstalledExtensions()
+                    Toast.makeText(context, successLabel, Toast.LENGTH_SHORT).show()
+                },
+                { error ->
+                    isInstallingExtension = false
+                    Toast.makeText(context, "Extension install failed: ${error?.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+                }
+            )
+        }.onFailure { error ->
+            isInstallingExtension = false
+            Toast.makeText(context, "Extension install failed: ${error?.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+        }
     }
 
     LaunchedEffect(showExtensions, showZenSidebar, showMoreMenu) {
@@ -709,78 +752,86 @@ private fun SoulApp(
                     browserViewModel.persistCurrentTabs()
                 },
                 onExternalResponse = { response ->
-                    val body = response.body
-                    if (body == null) {
-                        Toast.makeText(context, "Download failed: empty response", Toast.LENGTH_SHORT).show()
-                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        val appContext = context.applicationContext
-                        val fileName = extractDownloadFileName(response)
-                        val mime = response.headers.entries
-                            .firstOrNull { it.key.equals("content-type", true) }?.value ?: "*/*"
-                        Toast.makeText(appContext, "Downloading $fileName…", Toast.LENGTH_SHORT).show()
-                        coroutineScope.launch(Dispatchers.IO) {
-                            var totalBytes = 0L
-                            var savedUri: Uri? = null
-                            val saved = try {
-                                val values = android.content.ContentValues().apply {
-                                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
-                                    put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
-                                    put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
-                                }
-                                val resolver = appContext.contentResolver
-                                val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                                    ?: error("Cannot create download entry")
-                                savedUri = uri
-                                resolver.openOutputStream(uri)?.use { sink ->
-                                    body.use { source ->
-                                        val buffer = ByteArray(8192)
-                                        var read: Int
-                                        while (source.read(buffer).also { read = it } >= 0) {
-                                            sink.write(buffer, 0, read)
-                                            totalBytes += read
-                                        }
-                                    }
-                                } ?: error("Cannot open output stream")
-                                values.clear()
-                                values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
-                                resolver.update(uri, values, null, null)
-                                DownloadHistoryStore.add(
-                                    appContext,
-                                    DownloadRecord(
-                                        id = UUID.randomUUID().toString(),
-                                        fileName = fileName,
-                                        contentUri = uri.toString(),
-                                        mimeType = mime,
-                                        sizeBytes = totalBytes
-                                    )
-                                )
-                                true
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                savedUri?.let { runCatching { appContext.contentResolver.delete(it, null, null) } }
-                                false
-                            } finally {
-                                runCatching { body.close() }
-                            }
-                            withContext(Dispatchers.Main) {
-                                downloadRecords = DownloadHistoryStore.load(appContext)
-                                Toast.makeText(
-                                    appContext,
-                                    if (saved) "Downloaded: $fileName" else "Download failed",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
+                    val rawMime = response.headers.entries
+                        .firstOrNull { it.key.equals("content-type", true) }
+                        ?.value?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+                    val cleanUriPath = response.uri.substringBefore('?').substringBefore('#')
+                    if (rawMime == "application/x-xpinstall" || cleanUriPath.endsWith(".xpi", ignoreCase = true)) {
+                        runCatching { response.body?.close() }
+                        installExtensionFromUrl(response.uri)
                     } else {
-                        runCatching { pendingDownload?.body?.close() }
-                        pendingDownload = response
-                        runCatching {
-                            downloadPicker.launch(extractDownloadFileName(response))
-                        }.onFailure {
-                            runCatching { response.body?.close() }
-                            pendingDownload = null
-                            Toast.makeText(context, "Unable to open download picker", Toast.LENGTH_SHORT).show()
+                        val body = response.body
+                        if (body == null) {
+                            Toast.makeText(context, "Download failed: empty response", Toast.LENGTH_SHORT).show()
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            val appContext = context.applicationContext
+                            val fileName = extractDownloadFileName(response)
+                            val mime = resolveCleanMimeType(fileName, rawMime)
+                            Toast.makeText(appContext, "Downloading $fileName…", Toast.LENGTH_SHORT).show()
+                            coroutineScope.launch(Dispatchers.IO) {
+                                var totalBytes = 0L
+                                var savedUri: Uri? = null
+                                val saved = try {
+                                    val values = android.content.ContentValues().apply {
+                                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
+                                        put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
+                                        put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                                    }
+                                    val resolver = appContext.contentResolver
+                                    val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                                        ?: error("Cannot create download entry")
+                                    savedUri = uri
+                                    resolver.openOutputStream(uri)?.use { sink ->
+                                        body.use { source ->
+                                            val buffer = ByteArray(8192)
+                                            var read: Int
+                                            while (source.read(buffer).also { read = it } >= 0) {
+                                                sink.write(buffer, 0, read)
+                                                totalBytes += read
+                                            }
+                                        }
+                                    } ?: error("Cannot open output stream")
+                                    values.clear()
+                                    values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                                    resolver.update(uri, values, null, null)
+                                    DownloadHistoryStore.add(
+                                        appContext,
+                                        DownloadRecord(
+                                            id = UUID.randomUUID().toString(),
+                                            fileName = fileName,
+                                            contentUri = uri.toString(),
+                                            mimeType = mime,
+                                            sizeBytes = totalBytes
+                                        )
+                                    )
+                                    true
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    savedUri?.let { runCatching { appContext.contentResolver.delete(it, null, null) } }
+                                    false
+                                } finally {
+                                    runCatching { body.close() }
+                                }
+                                withContext(Dispatchers.Main) {
+                                    downloadRecords = DownloadHistoryStore.load(appContext)
+                                    Toast.makeText(
+                                        appContext,
+                                        if (saved) "Downloaded: $fileName" else "Download failed",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        } else {
+                            runCatching { pendingDownload?.body?.close() }
+                            pendingDownload = response
+                            runCatching {
+                                downloadPicker.launch(extractDownloadFileName(response))
+                            }.onFailure {
+                                runCatching { response.body?.close() }
+                                pendingDownload = null
+                                Toast.makeText(context, "Unable to open download picker", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 },
@@ -1209,6 +1260,34 @@ private fun SoulApp(
             val isPrivate = containers.firstOrNull { it.id == tab?.containerId }?.isPrivate == true
             history = HistoryStore.updateTitle(context, url, title, isPrivate)
         }
+        enhancementHooks.onExtensionInstallRequest = { xpiUrl ->
+            installExtensionFromUrl(xpiUrl)
+        }
+    }
+
+    val lifecycleOwner = activity as androidx.lifecycle.LifecycleOwner
+    DisposableEffect(lifecycleOwner, settings.backgroundPlayEnabled) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    val hasActiveMediaPage = tabs.any { it.session != null && it.url != "about:blank" }
+                    if (settings.backgroundPlayEnabled && hasActiveMediaPage) {
+                        val current = activeTab ?: tabs.firstOrNull { it.session != null && it.url != "about:blank" }
+                        MediaPlaybackService.start(
+                            context,
+                            current?.title?.ifBlank { "Ether Browser" } ?: "Ether Browser",
+                            extractDisplayHost(current?.url.orEmpty()).ifBlank { "Background media active" }
+                        )
+                    }
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    MediaPlaybackService.stop(context)
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(
@@ -1281,7 +1360,7 @@ private fun SoulApp(
             val session = tab.session
             if (session != null && session.isOpen) {
                 val isVisible = tab.id == visibleId
-                session.setActive(isVisible)
+                session.setActive(isVisible || (settings.backgroundPlayEnabled && tab.url != "about:blank"))
                 session.setFocused(isVisible)
             }
         }
@@ -1698,7 +1777,6 @@ private fun SoulApp(
                 }
             }
         }
-    }
 
         // Arc / Zen Command Sidebar Drawer
         ZenCommandSidebarOverlay(
@@ -2111,52 +2189,15 @@ private fun SoulApp(
                 extensions = installedExtensions,
                 isInstalling = isInstallingExtension,
                 onInstallUblock = {
-                    if (!isInstallingExtension && installedExtensions.none { it.id == WebExtensionManager.UBLOCK_EXTENSION_ID }) {
-                        isInstallingExtension = true
-                        runCatching {
-                            runtime.webExtensionController.install(
-                                WebExtensionManager.UBLOCK_XPI_URL,
-                                WebExtensionController.INSTALLATION_METHOD_MANAGER
-                            ).accept(
-                                {
-                                    isInstallingExtension = false
-                                    refreshInstalledExtensions()
-                                    Toast.makeText(context, "uBlock Origin installed", Toast.LENGTH_SHORT).show()
-                                },
-                                { error ->
-                                    isInstallingExtension = false
-                                    Toast.makeText(context, "Extension install failed: ${error?.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
-                                }
-                            )
-                        }.onFailure { error ->
-                            isInstallingExtension = false
-                            Toast.makeText(context, "Extension install failed: ${error?.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
-                        }
+                    if (installedExtensions.none { it.id == WebExtensionManager.UBLOCK_EXTENSION_ID }) {
+                        installExtensionFromUrl(WebExtensionManager.UBLOCK_XPI_URL, "uBlock Origin installed")
                     }
                 },
+                onBrowseAddons = {
+                    navigateTo("https://addons.mozilla.org/en-US/android/")
+                },
                 onInstallCustomUrl = { addonUrl ->
-                    if (!isInstallingExtension) {
-                        isInstallingExtension = true
-                        runCatching {
-                            runtime.webExtensionController.install(
-                                addonUrl,
-                                WebExtensionController.INSTALLATION_METHOD_MANAGER
-                            ).accept(
-                                {
-                                    isInstallingExtension = false
-                                    refreshInstalledExtensions()
-                                    Toast.makeText(context, "Extension installed", Toast.LENGTH_SHORT).show()
-                                },
-                                { error ->
-                                    isInstallingExtension = false
-                                    Toast.makeText(context, "Extension install failed: ${error?.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
-                                }
-                            )
-                        }.onFailure { error ->
-                            isInstallingExtension = false
-                            Toast.makeText(context, "Extension install failed: ${error?.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
-                        }
-                    }
+                    installExtensionFromUrl(addonUrl)
                 },
                 onToggle = { extension, enable ->
                     val operation = if (enable) {
@@ -2647,6 +2688,15 @@ private fun SoulApp(
                             onValueChange = { newName = it },
                             label = { Text("Name") },
                             singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = SoulColors.Text,
+                                unfocusedTextColor = SoulColors.Text,
+                                cursorColor = Lavender,
+                                focusedBorderColor = Lavender,
+                                unfocusedBorderColor = SoulColors.Border,
+                                focusedLabelColor = Lavender,
+                                unfocusedLabelColor = Muted
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         )
                         if (createDialog == "container") {
@@ -2709,3 +2759,4 @@ private fun SoulApp(
             )
         }
     }
+}

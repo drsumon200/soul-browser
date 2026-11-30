@@ -195,11 +195,20 @@ fun CustomSearchEnginesDialog(
                     fontSize = 11.sp
                 )
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Engine name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                val tfColors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = SoulColors.Text,
+                    unfocusedTextColor = SoulColors.Text,
+                    cursorColor = SoulColors.Lavender,
+                    focusedBorderColor = SoulColors.Lavender,
+                    unfocusedBorderColor = SoulColors.Border,
+                    focusedLabelColor = SoulColors.Lavender,
+                    unfocusedLabelColor = SoulColors.Muted
+                )
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Engine name") }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))
-                OutlinedTextField(value = keyword, onValueChange = { keyword = it }, label = { Text("Bang keyword (without !)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = keyword, onValueChange = { keyword = it }, label = { Text("Bang keyword (without !)") }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))
-                OutlinedTextField(value = template, onValueChange = { template = it }, label = { Text("URL template (%s)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = template, onValueChange = { template = it }, label = { Text("URL template (%s)") }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))
                 Button(
                     onClick = {

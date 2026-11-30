@@ -52,25 +52,25 @@ internal fun ZenBottomNavigationPill(
     onOpenTabs: () -> Unit,
     onNewTab: () -> Unit
 ) {
-    val navBtnSize = if (compactMode) 34.dp else 38.dp
+    val navBtnSize = if (compactMode) 40.dp else 46.dp
     Row(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 10.dp, vertical = if (compactMode) 3.dp else 6.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .padding(horizontal = 8.dp, vertical = if (compactMode) 2.dp else 4.dp)
+            .clip(RoundedCornerShape(26.dp))
             .background(Color.Transparent)
             .border(
                 1.dp,
                 if (isDarkMode) workspaceAccent.copy(alpha = 0.25f) else Color(0x3094A3B8),
-                RoundedCornerShape(24.dp)
+                RoundedCornerShape(26.dp)
             )
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 6.dp, vertical = if (compactMode) 4.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         IconButton(onClick = onOpenSidebar, modifier = Modifier.size(navBtnSize)) {
-            Icon(Icons.Default.ViewSidebar, "Zen Sidebar", tint = workspaceAccent, modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.ViewSidebar, "Zen Sidebar", tint = workspaceAccent, modifier = Modifier.size(23.dp))
         }
 
         IconButton(onClick = onBack, enabled = canStepBack, modifier = Modifier.size(navBtnSize)) {
@@ -78,7 +78,7 @@ internal fun ZenBottomNavigationPill(
                 Icons.AutoMirrored.Filled.ArrowBack,
                 "Back",
                 tint = if (canStepBack) SoulColors.Text else SoulColors.Muted.copy(alpha = 0.4f),
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(23.dp)
             )
         }
 
@@ -87,7 +87,7 @@ internal fun ZenBottomNavigationPill(
                 Icons.AutoMirrored.Filled.ArrowForward,
                 "Forward",
                 tint = if (canGoForward) SoulColors.Text else SoulColors.Muted.copy(alpha = 0.4f),
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(23.dp)
             )
         }
 
@@ -97,11 +97,11 @@ internal fun ZenBottomNavigationPill(
                     Icons.Default.Layers,
                     "Containers",
                     tint = Color(activeContainer.color),
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(23.dp)
                 )
                 Box(
                     Modifier
-                        .size(6.dp)
+                        .size(7.dp)
                         .align(Alignment.BottomEnd)
                         .clip(CircleShape)
                         .background(Color(activeContainer.color))
@@ -114,28 +114,28 @@ internal fun ZenBottomNavigationPill(
                 Icons.Default.Workspaces,
                 "Workspaces (${activeWorkspace.name})",
                 tint = workspaceAccent,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(23.dp)
             )
         }
 
         IconButton(onClick = onOpenTabs, modifier = Modifier.size(navBtnSize)) {
             Box(
                 Modifier
-                    .size(21.dp)
-                    .border(1.5.dp, SoulColors.Text, RoundedCornerShape(5.dp)),
+                    .size(23.dp)
+                    .border(1.7.dp, SoulColors.Text, RoundedCornerShape(6.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = if (workspaceTabCount > 99) "99+" else "$workspaceTabCount",
                     color = SoulColors.Text,
-                    fontSize = 10.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
         }
 
         IconButton(onClick = onNewTab, modifier = Modifier.size(navBtnSize)) {
-            Icon(Icons.Default.Add, "New Tab", tint = SoulColors.Lavender, modifier = Modifier.size(22.dp))
+            Icon(Icons.Default.Add, "New Tab", tint = SoulColors.Lavender, modifier = Modifier.size(25.dp))
         }
     }
 }

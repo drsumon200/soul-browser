@@ -36,7 +36,6 @@ object GeckoRuntimeProvider {
                 val contentBlocking = ContentBlocking.Settings.Builder()
                     .antiTracking(
                         ContentBlocking.AntiTracking.DEFAULT or
-                            ContentBlocking.AntiTracking.STP or
                             ContentBlocking.AntiTracking.CRYPTOMINING or
                             ContentBlocking.AntiTracking.FINGERPRINTING
                     )
@@ -46,7 +45,7 @@ object GeckoRuntimeProvider {
                     .cookiePurging(false)
                     .bounceTrackingProtectionMode(
                         ContentBlocking.BounceTrackingProtectionMode
-                            .BOUNCE_TRACKING_PROTECTION_MODE_ENABLED
+                            .BOUNCE_TRACKING_PROTECTION_MODE_DISABLED
                     )
                     .build()
                 settingsBuilder.contentBlocking(contentBlocking)

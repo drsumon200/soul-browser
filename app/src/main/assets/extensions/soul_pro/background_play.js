@@ -1,6 +1,14 @@
 // Background Play Fix: Keep video/audio playing in background & prevent auto-pause on tab switch or screen off
 (function() {
     try {
+        let lastUserTap = 0;
+        let lastBackgroundEvent = 0;
+
+        const markTap = function() { lastUserTap = Date.now(); };
+        window.addEventListener('pointerdown', markTap, true);
+        window.addEventListener('touchstart', markTap, true);
+        window.addEventListener('keydown', markTap, true);
+
         // 1. Spoof document visibility as always visible
         Object.defineProperty(document, 'hidden', { get: () => false, configurable: true });
         Object.defineProperty(document, 'webkitHidden', { get: () => false, configurable: true });
@@ -9,13 +17,11 @@
         document.hasFocus = function() { return true; };
 
         // 2. Swallow visibility / pagehide / freeze events before players hear them
-        const blockedEvents = new Set(['visibilitychange', 'webkitvisibilitychange', 'pagehide', 'freeze', 'blur']);
         const blockHandler = function(e) {
-            if (e.type === 'visibilitychange' || e.type === 'webkitvisibilitychange' || e.type === 'pagehide' || e.type === 'freeze') {
-                e.stopImmediatePropagation();
-            }
+            lastBackgroundEvent = Date.now();
+            e.stopImmediatePropagation();
         };
-        for (const evt of ['visibilitychange', 'webkitvisibilitychange', 'pagehide', 'freeze']) {
+        for (const evt of ['visibilitychange', 'webkitvisibilitychange', 'pagehide', 'freeze', 'blur']) {
             window.addEventListener(evt, blockHandler, true);
             document.addEventListener(evt, blockHandler, true);
         }
@@ -30,6 +36,18 @@
                 return;
             }
             return origAddEventListener.call(this, type, listener, options);
+        };
+
+        // 4. Guard against site-initiated pause() right after backgrounding without a user tap
+        const origPause = HTMLMediaElement.prototype.pause;
+        HTMLMediaElement.prototype.pause = function() {
+            const now = Date.now();
+            const recentBackground = (now - lastBackgroundEvent) < 1200;
+            const recentUserTap = (now - lastUserTap) < 600;
+            if (recentBackground && !recentUserTap && !this.ended) {
+                return;
+            }
+            return origPause.apply(this, arguments);
         };
     } catch(e) {}
 })();

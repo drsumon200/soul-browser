@@ -528,6 +528,15 @@ fun BrowserHistoryDialog(
                     onValueChange = { filter = it },
                     label = { Text("Search history") },
                     singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = DialogText,
+                        unfocusedTextColor = DialogText,
+                        cursorColor = DialogAccent,
+                        focusedBorderColor = DialogAccent,
+                        unfocusedBorderColor = DialogBorder,
+                        focusedLabelColor = DialogAccent,
+                        unfocusedLabelColor = DialogMuted
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
@@ -675,6 +684,13 @@ fun BrowserSettingsDialog(
                         onUpdate(settings.copy(blockAudibleAutoplay = it))
                     }
                     SettingsToggleRow(
+                        "Background media play",
+                        "Keep YouTube, music & videos playing in background or screen off",
+                        settings.backgroundPlayEnabled
+                    ) {
+                        onUpdate(settings.copy(backgroundPlayEnabled = it))
+                    }
+                    SettingsToggleRow(
                         "Desktop mode by default",
                         "Open new tabs with desktop user-agent",
                         settings.desktopModeDefault
@@ -777,7 +793,21 @@ fun RenameWorkspaceDialog(
         containerColor = DialogPanel,
         title = { Text("Edit workspace", color = DialogText, fontWeight = FontWeight.Bold) },
         text = {
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Workspace name") }, singleLine = true)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Workspace name") },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = DialogText,
+                    unfocusedTextColor = DialogText,
+                    cursorColor = DialogAccent,
+                    focusedBorderColor = DialogAccent,
+                    unfocusedBorderColor = DialogBorder,
+                    focusedLabelColor = DialogAccent,
+                    unfocusedLabelColor = DialogMuted
+                )
+            )
         },
         dismissButton = {
             if (canDelete) TextButton(onClick = { onDelete(); onDismiss() }) { Text("Delete", color = SoulColors.Rose) }

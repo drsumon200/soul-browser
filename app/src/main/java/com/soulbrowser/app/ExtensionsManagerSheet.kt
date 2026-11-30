@@ -41,6 +41,7 @@ internal fun ExtensionsManagerSheet(
     extensions: List<WebExtension>,
     isInstalling: Boolean,
     onInstallUblock: () -> Unit,
+    onBrowseAddons: () -> Unit = {},
     onInstallCustomUrl: (String) -> Unit = {},
     onToggle: (WebExtension, Boolean) -> Unit,
     onUninstall: (WebExtension) -> Unit,
@@ -115,6 +116,21 @@ internal fun ExtensionsManagerSheet(
             }
 
             Spacer(Modifier.height(14.dp))
+            Button(
+                onClick = {
+                    onDismiss()
+                    onBrowseAddons()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = SoulColors.Mint, contentColor = Color.Black),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Default.Extension, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Browse Firefox Add-ons Store", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(Modifier.height(12.dp))
             var customAddonUrl by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
             Surface(
                 color = SoulColors.Panel2,
@@ -122,13 +138,20 @@ internal fun ExtensionsManagerSheet(
                 border = BorderStroke(1.dp, SoulColors.Border)
             ) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                    Text("INSTALL ANY FIREFOX ADD-ON (.XPI)", color = SoulColors.Lavender, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                    Text("OR INSTALL DIRECT .XPI URL", color = SoulColors.Lavender, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     androidx.compose.material3.OutlinedTextField(
                         value = customAddonUrl,
                         onValueChange = { customAddonUrl = it },
-                        placeholder = { Text("https://addons.mozilla.org/.../addon.xpi", fontSize = 11.sp) },
+                        placeholder = { Text("https://addons.mozilla.org/.../addon.xpi", color = SoulColors.Muted, fontSize = 11.sp) },
                         singleLine = true,
+                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = SoulColors.Text,
+                            unfocusedTextColor = SoulColors.Text,
+                            cursorColor = SoulColors.Lavender,
+                            focusedBorderColor = SoulColors.Lavender,
+                            unfocusedBorderColor = SoulColors.Border
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))

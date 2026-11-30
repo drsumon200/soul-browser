@@ -30,7 +30,8 @@ data class BrowserSettings(
     val userAgentProfile: UserAgentProfile = UserAgentProfile.DEFAULT_MOBILE,
     val textSizePercent: Int = 100,
     val bottomToolbar: Boolean = false,
-    val httpsOnlyMode: Boolean = false
+    val httpsOnlyMode: Boolean = false,
+    val backgroundPlayEnabled: Boolean = true
 )
 
 object BrowserSettingsStore {
@@ -50,6 +51,7 @@ object BrowserSettingsStore {
     private const val KEY_TEXT_ZOOM = "text_size_percent"
     private const val KEY_BOTTOM_TOOLBAR = "bottom_toolbar"
     private const val KEY_HTTPS_ONLY = "https_only_mode"
+    private const val KEY_BG_PLAY = "background_play_enabled"
 
     fun load(context: Context): BrowserSettings {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -71,7 +73,8 @@ object BrowserSettingsStore {
             userAgentProfile = uaProfile,
             textSizePercent = prefs.getInt(KEY_TEXT_ZOOM, 100).coerceIn(75, 175),
             bottomToolbar = prefs.getBoolean(KEY_BOTTOM_TOOLBAR, false),
-            httpsOnlyMode = prefs.getBoolean(KEY_HTTPS_ONLY, false)
+            httpsOnlyMode = prefs.getBoolean(KEY_HTTPS_ONLY, false),
+            backgroundPlayEnabled = prefs.getBoolean(KEY_BG_PLAY, true)
         )
     }
 
@@ -92,6 +95,7 @@ object BrowserSettingsStore {
             .putInt(KEY_TEXT_ZOOM, settings.textSizePercent.coerceIn(75, 175))
             .putBoolean(KEY_BOTTOM_TOOLBAR, settings.bottomToolbar)
             .putBoolean(KEY_HTTPS_ONLY, settings.httpsOnlyMode)
+            .putBoolean(KEY_BG_PLAY, settings.backgroundPlayEnabled)
             .apply()
     }
 }

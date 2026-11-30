@@ -19,7 +19,8 @@ class SessionEnhancementHooks(
     var onCrashRecover: (tabId: String, session: GeckoSession) -> Unit = { _, _ -> },
     var onExternalScheme: (String) -> Boolean = { false },
     var onHistoryRecord: (tabId: String, url: String, title: String?) -> Unit = { _, _, _ -> },
-    var onHistoryTitleUpdate: (tabId: String, url: String, title: String?) -> Unit = { _, _, _ -> }
+    var onHistoryTitleUpdate: (tabId: String, url: String, title: String?) -> Unit = { _, _, _ -> },
+    var onExtensionInstallRequest: (xpiUrl: String) -> Unit = {}
 )
 
 /**
@@ -155,6 +156,11 @@ object BrowserSessionEnhancer {
             ): GeckoResult<AllowOrDeny> {
                 if (isExternalAppUri(request.uri)) {
                     hooksBySession[s]?.onExternalScheme?.invoke(request.uri)
+                    return GeckoResult.deny()
+                }
+                val cleanPath = request.uri.substringBefore('?').substringBefore('#')
+                if (cleanPath.endsWith(".xpi", ignoreCase = true) && isHttpUrl(request.uri)) {
+                    hooksBySession[s]?.onExtensionInstallRequest?.invoke(request.uri)
                     return GeckoResult.deny()
                 }
                 val isTrackingOn = hooksBySession[s]?.trackingProtection ?: trackingProtection
