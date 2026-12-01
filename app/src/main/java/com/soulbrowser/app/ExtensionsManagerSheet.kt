@@ -20,11 +20,17 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -151,7 +157,7 @@ internal fun ExtensionsManagerSheet(
             }
 
             Spacer(Modifier.height(12.dp))
-            var customAddonUrl by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+            var customAddonUrl by remember { mutableStateOf("") }
             Surface(
                 color = SoulColors.Panel2,
                 shape = RoundedCornerShape(16.dp),
@@ -160,12 +166,12 @@ internal fun ExtensionsManagerSheet(
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                     Text("OR INSTALL DIRECT .XPI URL", color = SoulColors.Lavender, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    androidx.compose.material3.OutlinedTextField(
+                    OutlinedTextField(
                         value = customAddonUrl,
                         onValueChange = { customAddonUrl = it },
                         placeholder = { Text("https://addons.mozilla.org/.../addon.xpi", color = SoulColors.Muted, fontSize = 11.sp) },
                         singleLine = true,
-                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = SoulColors.Text,
                             unfocusedTextColor = SoulColors.Text,
                             cursorColor = SoulColors.Lavender,
