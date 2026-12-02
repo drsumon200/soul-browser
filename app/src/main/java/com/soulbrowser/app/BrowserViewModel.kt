@@ -69,13 +69,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         isSelected: Boolean,
         openImmediately: Boolean = true,
         trackingProtection: Boolean = true,
-        userAgentProfile: UserAgentProfile = UserAgentProfile.DEFAULT_MOBILE
+        userAgentProfile: UserAgentProfile = UserAgentProfile.DEFAULT_MOBILE,
+        backgroundPlayEnabled: Boolean = true
     ): GeckoSession {
         val settings = GeckoSessionSettings.Builder()
             .contextId(container.id)
             .usePrivateMode(container.isPrivate)
             .useTrackingProtection(trackingProtection)
-            .suspendMediaWhenInactive(false)
+            .suspendMediaWhenInactive(!backgroundPlayEnabled)
             .build()
 
         return GeckoSession(settings).also { session ->
@@ -136,6 +137,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
 
             session.promptDelegate = currentPromptDelegate
+            WebExtensionManager.attachSession(session)
 
             if (openImmediately) {
                 session.open(runtime)

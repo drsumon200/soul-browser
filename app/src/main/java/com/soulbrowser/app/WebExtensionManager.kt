@@ -2,13 +2,15 @@ package com.soulbrowser.app
 
 import android.app.Activity
 import android.app.AlertDialog
-import org.mozilla.geckoview.GeckoResult
 import org.json.JSONObject
+import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.WeakHashMap
 
 object WebExtensionManager {
     const val UBLOCK_EXTENSION_ID = "uBlock0@raymondhill.net"
@@ -23,22 +25,91 @@ object WebExtensionManager {
     private var installed: WebExtension? = null
 
     @Volatile
+    private var delegateAttachedExtension: WebExtension? = null
+
+    @Volatile
     private var promptActivity = WeakReference<Activity>(null)
 
+    @Volatile
+    private var backgroundPort: WebExtension.Port? = null
+
+    @Volatile
+    private var darkModeEnabled: Boolean = false
+
+    @Volatile
+    private var backgroundPlayEnabled: Boolean = true
+
+    private val attachedSessions = Collections.newSetFromMap(WeakHashMap<GeckoSession, Boolean>())
+    private val pendingSessions = Collections.newSetFromMap(WeakHashMap<GeckoSession, Boolean>())
+    private val sessionPorts = WeakHashMap<GeckoSession, WebExtension.Port>()
+    private val sessionDarkOverrides = WeakHashMap<GeckoSession, Boolean>()
+    private val sessionBgPlayOverrides = WeakHashMap<GeckoSession, Boolean>()
+
     fun ensureInstalled(runtime: GeckoRuntime, onReady: ((WebExtension) -> Unit)? = null) {
-        installed?.let {
-            onReady?.invoke(it)
+        installed?.let { ext ->
+            attachExtensionDelegate(ext)
+            flushPendingSessions(ext)
+            onReady?.invoke(ext)
             return
         }
         runtime.webExtensionController.ensureBuiltIn(EXT_URI, EXT_ID).accept(
             { extension ->
                 if (extension != null) {
                     installed = extension
+                    attachExtensionDelegate(extension)
+                    flushPendingSessions(extension)
                     onReady?.invoke(extension)
                 }
             },
             { }
         )
+    }
+
+    fun isDarkModeEnabled(): Boolean = darkModeEnabled
+
+    fun isBackgroundPlayEnabled(): Boolean = backgroundPlayEnabled
+
+    fun setGlobalDarkMode(enabled: Boolean) {
+        darkModeEnabled = enabled
+        synchronized(this) {
+            sessionDarkOverrides.clear()
+            broadcastGlobalConfig()
+        }
+    }
+
+    fun setBackgroundPlay(enabled: Boolean) {
+        backgroundPlayEnabled = enabled
+        synchronized(this) {
+            sessionBgPlayOverrides.clear()
+            broadcastGlobalConfig()
+        }
+    }
+
+    fun setDarkMode(session: GeckoSession?, enabled: Boolean) {
+        if (session == null) {
+            setGlobalDarkMode(enabled)
+            return
+        }
+        synchronized(this) {
+            sessionDarkOverrides[session] = enabled
+        }
+        sendSessionCommand(
+            session = session,
+            action = "set_dark_mode",
+            payload = JSONObject().put("enabled", enabled)
+        )
+    }
+
+    fun attachSession(session: GeckoSession?) {
+        val currentSession = session ?: return
+        val extension = installed
+        if (extension == null) {
+            synchronized(this) {
+                pendingSessions.add(currentSession)
+            }
+            return
+        }
+        attachSessionInternal(extension, currentSession)
     }
 
     /**
@@ -100,32 +171,159 @@ object WebExtensionManager {
         payload: JSONObject = JSONObject(),
         onReply: ((JSONObject?) -> Unit)? = null
     ) {
-        val extension = installed ?: return
         val currentSession = session ?: return
         val message = JSONObject(payload.toString()).put("action", action)
-        currentSession.webExtensionController.setMessageDelegate(
-            extension,
-            object : WebExtension.MessageDelegate {
-                override fun onMessage(
-                    nativeApp: String,
-                    msg: Any,
-                    sender: WebExtension.MessageSender
-                ): GeckoResult<Any>? {
-                    if (msg is JSONObject) onReply?.invoke(msg)
-                    return null
+        synchronized(this) {
+            when (action) {
+                "set_dark_mode" -> {
+                    sessionDarkOverrides[currentSession] = payload.optBoolean("enabled", darkModeEnabled)
                 }
-            },
-            PORT
-        )
+                "set_background_play" -> {
+                    sessionBgPlayOverrides[currentSession] = payload.optBoolean("enabled", backgroundPlayEnabled)
+                }
+            }
+        }
+
+        val extension = installed
+        if (extension == null) {
+            synchronized(this) {
+                pendingSessions.add(currentSession)
+            }
+            return
+        }
+
+        attachSessionInternal(extension, currentSession)
+
+        val sessionPort = synchronized(this) { sessionPorts[currentSession] }
+        if (sessionPort != null) {
+            if (runCatching { sessionPort.postMessage(message) }.isSuccess) {
+                onReply?.invoke(JSONObject().put("ok", true))
+                return
+            } else {
+                synchronized(this) { sessionPorts.remove(currentSession) }
+            }
+        }
+
+        val bgPort = backgroundPort
+        if (bgPort != null) {
+            if (runCatching { bgPort.postMessage(message) }.isSuccess) {
+                onReply?.invoke(JSONObject().put("ok", true))
+            } else {
+                backgroundPort = null
+            }
+        }
+    }
+
+    private fun attachExtensionDelegate(extension: WebExtension) {
+        if (delegateAttachedExtension === extension) return
+        delegateAttachedExtension = extension
         runCatching {
             extension.setMessageDelegate(
                 object : WebExtension.MessageDelegate {
                     override fun onConnect(port: WebExtension.Port) {
-                        port.postMessage(message)
+                        backgroundPort = port
+                        runCatching { port.postMessage(buildConfigMessage(null)) }
+                    }
+
+                    override fun onMessage(
+                        nativeApp: String,
+                        msg: Any,
+                        sender: WebExtension.MessageSender
+                    ): GeckoResult<Any>? {
+                        val req = msg as? JSONObject ?: return null
+                        return when (req.optString("action")) {
+                            "get_config" -> GeckoResult.fromValue(buildConfigMessage(null))
+                            else -> null
+                        }
                     }
                 },
                 PORT
             )
         }
     }
+
+    private fun flushPendingSessions(extension: WebExtension) {
+        val sessionsToAttach = synchronized(this) {
+            pendingSessions.toList().also { pendingSessions.clear() }
+        }
+        sessionsToAttach.forEach { attachSessionInternal(extension, it) }
+    }
+
+    private fun attachSessionInternal(extension: WebExtension, session: GeckoSession) {
+        synchronized(this) {
+            if (attachedSessions.contains(session)) return
+            attachedSessions.add(session)
+        }
+        runCatching {
+            session.webExtensionController.setMessageDelegate(
+                extension,
+                object : WebExtension.MessageDelegate {
+                    override fun onConnect(port: WebExtension.Port) {
+                        synchronized(this@WebExtensionManager) {
+                            sessionPorts[session] = port
+                        }
+                        runCatching { port.postMessage(buildConfigMessage(session)) }
+                    }
+
+                    override fun onMessage(
+                        nativeApp: String,
+                        msg: Any,
+                        sender: WebExtension.MessageSender
+                    ): GeckoResult<Any>? {
+                        val req = msg as? JSONObject ?: return null
+                        return when (req.optString("action")) {
+                            "get_config" -> GeckoResult.fromValue(buildConfigMessage(session))
+                            else -> null
+                        }
+                    }
+                },
+                PORT
+            )
+        }
+    }
+
+    private fun buildConfigMessage(session: GeckoSession?): JSONObject {
+        val (dark, darkOverride, bgPlay, bgOverride) = synchronized(this) {
+            val dOverride = if (session != null) sessionDarkOverrides[session] else null
+            val bOverride = if (session != null) sessionBgPlayOverrides[session] else null
+            ConfigSnapshot(
+                dark = dOverride ?: darkModeEnabled,
+                darkOverride = dOverride != null,
+                bgPlay = bOverride ?: backgroundPlayEnabled,
+                bgOverride = bOverride != null
+            )
+        }
+        return JSONObject()
+            .put("action", "config_update")
+            .put("darkMode", dark)
+            .put("backgroundPlay", bgPlay)
+            .put("darkSessionOverride", darkOverride)
+            .put("bgPlaySessionOverride", bgOverride)
+    }
+
+    private fun broadcastGlobalConfig() {
+        val msg = JSONObject()
+            .put("action", "config_update")
+            .put("darkMode", darkModeEnabled)
+            .put("backgroundPlay", backgroundPlayEnabled)
+        backgroundPort?.let { port ->
+            if (runCatching { port.postMessage(msg) }.isFailure) {
+                backgroundPort = null
+            }
+        }
+        val iterator = sessionPorts.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (runCatching { entry.value.postMessage(msg) }.isFailure) {
+                iterator.remove()
+            }
+        }
+    }
+
+    private data class ConfigSnapshot(
+        val dark: Boolean,
+        val darkOverride: Boolean,
+        val bgPlay: Boolean,
+        val bgOverride: Boolean
+    )
 }

@@ -357,12 +357,17 @@ fun VisualTabGridSheet(
                 ) {
                     items(displayedTabs, key = { it.id }) { tab ->
                         val current = tab.id == activeTabId
-                        val containerColor = Color(containers.firstOrNull { it.id == tab.containerId }?.color ?: 0xFF6366F1)
+                        val container = containers.firstOrNull { it.id == tab.containerId }
+                        val isPrivateTab = container?.isPrivate == true
+                        val containerColor = Color(container?.color ?: 0xFF6366F1)
                         Surface(
                             onClick = { onSelectTab(tab); onDismiss() },
                             color = SoulColors.Panel,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(if (current) 1.5.dp else 1.dp, if (current) SoulColors.Lavender else SoulColors.Border)
+                            border = BorderStroke(
+                                if (current) 1.5.dp else 1.dp,
+                                if (current) (if (showPrivate) SoulColors.Rose else SoulColors.Lavender) else SoulColors.Border
+                            )
                         ) {
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -370,9 +375,18 @@ fun VisualTabGridSheet(
                             ) {
                                 Box(Modifier.size(9.dp).clip(CircleShape).background(containerColor))
                                 Spacer(Modifier.width(10.dp))
+                                if (isPrivateTab) {
+                                    Icon(
+                                        Icons.Default.Lock,
+                                        contentDescription = "Locked",
+                                        tint = SoulColors.Rose,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        tab.title.ifBlank { "New Tab" },
+                                        if (isPrivateTab) "Private Tab (Locked)" else tab.title.ifBlank { "New Tab" },
                                         color = SoulColors.Text,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -380,7 +394,7 @@ fun VisualTabGridSheet(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        extractDisplayHost(tab.url).ifBlank { "New Tab" },
+                                        if (isPrivateTab) "Locked · Verify to view" else extractDisplayHost(tab.url).ifBlank { "New Tab" },
                                         color = SoulColors.Muted,
                                         fontSize = 11.sp,
                                         maxLines = 1,
