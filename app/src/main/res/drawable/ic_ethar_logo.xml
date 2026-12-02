@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="128dp"
@@ -5,35 +6,206 @@
     android:viewportWidth="128"
     android:viewportHeight="128">
 
-    <path
-        android:pathData="M88,22 C105,34 113,50 110,69 C108,88 94,103 76,109"
-        android:strokeWidth="4"
-        android:strokeLineCap="round"
-        android:strokeAlpha="0.9"
-        android:fillColor="#00000000"
-        android:strokeColor="#8B7CFF" />
-
-    <path
-        android:pathData="M78,34 L48,34 C43,34 40,38 40,43 L40,85 C40,90 43,94 48,94 L78,94 M42,64 L70,64"
-        android:strokeWidth="10"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000">
-        <aapt:attr name="android:strokeColor">
+    <!-- Cosmic Zen Squircle Backdrop -->
+    <path android:pathData="M31.85,3 L96.15,3 C120.3,3 125,7.7 125,31.85 L125,96.15 C125,120.3 120.3,125 96.15,125 L31.85,125 C7.7,125 3,120.3 3,96.15 L3,31.85 C3,7.7 7.7,3 31.85,3 Z">
+        <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="40"
-                android:startY="34"
-                android:endX="82"
-                android:endY="94"
-                android:type="linear">
-                <item android:offset="0.0" android:color="#E9D5FF" />
-                <item android:offset="0.55" android:color="#A78BFA" />
-                <item android:offset="1.0" android:color="#67E8F9" />
+                android:type="linear"
+                android:startX="12"
+                android:startY="6"
+                android:endX="116"
+                android:endY="122">
+                <item android:offset="0.0" android:color="#0A0619" />
+                <item android:offset="0.52" android:color="#1A103E" />
+                <item android:offset="1.0" android:color="#0B1E38" />
             </gradient>
         </aapt:attr>
     </path>
 
+    <!-- Upper-Left Violet Nebula Inside Squircle -->
+    <path android:pathData="M31.85,3 L96.15,3 C120.3,3 125,7.7 125,31.85 L125,96.15 C125,120.3 120.3,125 96.15,125 L31.85,125 C7.7,125 3,120.3 3,96.15 L3,31.85 C3,7.7 7.7,3 31.85,3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="36"
+                android:centerY="34"
+                android:gradientRadius="62">
+                <item android:offset="0.0" android:color="#6E8B5CF6" />
+                <item android:offset="1.0" android:color="#00140D26" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Lower-Right Mint Aurora Inside Squircle -->
+    <path android:pathData="M31.85,3 L96.15,3 C120.3,3 125,7.7 125,31.85 L125,96.15 C125,120.3 120.3,125 96.15,125 L31.85,125 C7.7,125 3,120.3 3,96.15 L3,31.85 C3,7.7 7.7,3 31.85,3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="94"
+                android:centerY="92"
+                android:gradientRadius="58">
+                <item android:offset="0.0" android:color="#5914B8A6" />
+                <item android:offset="1.0" android:color="#000B1B34" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Luminous Squircle Glass Rim -->
     <path
-        android:pathData="M92,23 C95,19 101,19 104,23 C107,27 106,33 102,36 C98,39 92,37 90,33"
-        android:fillColor="#67E8F9" />
+        android:pathData="M31.85,3 L96.15,3 C120.3,3 125,7.7 125,31.85 L125,96.15 C125,120.3 120.3,125 96.15,125 L31.85,125 C7.7,125 3,120.3 3,96.15 L3,31.85 C3,7.7 7.7,3 31.85,3 Z"
+        android:fillColor="#00000000"
+        android:strokeWidth="2.1">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="10"
+                android:startY="10"
+                android:endX="118"
+                android:endY="118">
+                <item android:offset="0.0" android:color="#D4C084FC" />
+                <item android:offset="0.5" android:color="#596366F1" />
+                <item android:offset="1.0" android:color="#D92DD4BF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle Portal Ambient Glow -->
+    <path android:pathData="M116.29,64 C116.29,92.88 92.88,116.29 64,116.29 C35.12,116.29 11.71,92.88 11.71,64 C11.71,35.12 35.12,11.71 64,11.71 C92.88,11.71 116.29,35.12 116.29,64 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="64"
+                android:centerY="64"
+                android:gradientRadius="52.29">
+                <item android:offset="0.0" android:color="#4DA855F7" />
+                <item android:offset="0.60" android:color="#226366F1" />
+                <item android:offset="1.0" android:color="#002DD4BF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner Ether Energy Glow -->
+    <path android:pathData="M95.37,64 C95.37,80.04 82.37,93.05 66.32,93.05 C50.28,93.05 37.27,80.04 37.27,64 C37.27,47.96 50.28,34.95 66.32,34.95 C82.37,34.95 95.37,47.96 95.37,64 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="66.32"
+                android:centerY="64"
+                android:gradientRadius="29.05">
+                <item android:offset="0.0" android:color="#735EEAD4" />
+                <item android:offset="0.52" android:color="#40A855F7" />
+                <item android:offset="1.0" android:color="#00140D26" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Sweeping Cosmic Ether Portal Crescent -->
+    <path android:pathData="M89.37,29.08 C80.32,22.51 69.07,19.7 57.99,21.26 C46.92,22.82 36.88,28.61 29.99,37.43 C23.1,46.24 19.91,57.39 21.08,68.51 C22.25,79.64 27.69,89.87 36.26,97.06 C44.83,104.25 55.85,107.84 67.01,107.05 C78.17,106.27 88.59,101.19 96.07,92.88 C97.4,91.76 98.23,90.16 98.37,88.43 C98.52,86.7 97.97,84.98 96.85,83.66 C95.73,82.33 94.13,81.51 92.4,81.36 C90.67,81.22 88.95,81.76 87.63,82.88 C82.73,88.32 75.92,91.64 68.62,92.15 C61.33,92.66 54.12,90.32 48.52,85.62 C42.91,80.92 39.36,74.22 38.59,66.95 C37.83,59.68 39.92,52.39 44.42,46.63 C48.92,40.86 55.49,37.07 62.73,36.05 C69.97,35.04 77.33,36.87 83.24,41.17 C84.85,41.98 86.71,42.12 88.41,41.57 C90.12,41.01 91.54,39.79 92.35,38.19 C93.16,36.59 93.3,34.73 92.75,33.02 C92.19,31.31 90.97,29.9 89.37,29.08 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="23.33"
+                android:startY="23.33"
+                android:endX="96.37"
+                android:endY="104.67">
+                <item android:offset="0.0" android:color="#F5D0FE" />
+                <item android:offset="0.25" android:color="#C084FC" />
+                <item android:offset="0.62" android:color="#6366F1" />
+                <item android:offset="1.0" android:color="#2DD4BF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Upper-Left Specular Glass Sheen -->
+    <path android:pathData="M52.52,23.95 C44.06,26.37 36.58,31.41 31.17,38.35 C25.75,45.28 22.67,53.75 22.36,62.55 C22.05,71.34 24.54,80 29.46,87.3 L33.59,84.51 C29.25,78.09 27.07,70.46 27.34,62.72 C27.61,54.98 30.32,47.52 35.09,41.41 C39.86,35.31 46.44,30.87 53.89,28.74 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="24.99"
+                android:startY="24.99"
+                android:endX="67.32"
+                android:endY="73.96">
+                <item android:offset="0.0" android:color="#8CFFFFFF" />
+                <item android:offset="1.0" android:color="#00C084FC" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Orbital Gateway Echo Accent -->
+    <path
+        android:pathData="M105.2,56.74 C106.73,65.44 105.47,74.4 101.6,82.34"
+        android:fillColor="#00000000"
+        android:strokeWidth="2.74"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="100.52"
+                android:startY="50.72"
+                android:endX="100.52"
+                android:endY="87.24">
+                <item android:offset="0.0" android:color="#30C084FC" />
+                <item android:offset="0.5" android:color="#CC5EEAD4" />
+                <item android:offset="1.0" android:color="#336366F1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Central Ether Compass & Horizon Spear -->
+    <path android:pathData="M64.83,49.39 C67.54,59.76 74.65,61.95 98.69,64 C74.65,66.05 67.54,68.24 64.83,78.61 C63.33,68.24 59.39,66.05 46.07,64 C59.39,61.95 63.33,59.76 64.83,49.39 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="46.07"
+                android:startY="49.39"
+                android:endX="98.69"
+                android:endY="78.61">
+                <item android:offset="0.0" android:color="#FFFFFF" />
+                <item android:offset="0.56" android:color="#EDE9FE" />
+                <item android:offset="1.0" android:color="#5EEAD4" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crystalline Upper Highlight Facet -->
+    <path
+        android:pathData="M64.83,64 L46.07,64 C59.39,61.95 63.33,59.76 64.83,49.39 L64.83,64 Z"
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.40" />
+
+    <!-- Crystalline Lower Indigo Shadow Facet -->
+    <path
+        android:pathData="M64.83,64 L98.69,64 C74.65,66.05 67.54,68.24 64.83,78.61 L64.83,64 Z"
+        android:fillColor="#4F46E5"
+        android:fillAlpha="0.18" />
+
+    <!-- Polaris Gateway Mint Aura -->
+    <path android:pathData="M108.39,47.63 C108.39,55.15 102.3,61.25 94.78,61.25 C87.26,61.25 81.17,55.15 81.17,47.63 C81.17,40.12 87.26,34.02 94.78,34.02 C102.3,34.02 108.39,40.12 108.39,47.63 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="94.78"
+                android:centerY="47.63"
+                android:gradientRadius="13.61">
+                <item android:offset="0.0" android:color="#595EEAD4" />
+                <item android:offset="1.0" android:color="#002DD4BF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Polaris Gateway Spark -->
+    <path android:pathData="M94.78,39.83 C95.4,45.68 96.73,46.54 102.58,47.63 C96.73,48.73 95.4,49.58 94.78,55.44 C94.16,49.58 92.83,48.73 86.98,47.63 C92.83,46.54 94.16,45.68 94.78,39.83 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="87.31"
+                android:startY="40.16"
+                android:endX="102.25"
+                android:endY="55.1">
+                <item android:offset="0.0" android:color="#FFFFFF" />
+                <item android:offset="0.45" android:color="#99F6E4" />
+                <item android:offset="1.0" android:color="#2DD4BF" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>
