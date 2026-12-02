@@ -76,6 +76,15 @@ class SoulApplication : Application() {
             defaultHandler?.uncaughtException(thread, throwable)
         }
 
+        runCatching { AdblockFilterEngine.init(this) }
+        val savedSettings = runCatching { BrowserSettingsStore.load(this) }.getOrNull()
+        if (savedSettings != null) {
+            runCatching {
+                WebExtensionManager.setGlobalDarkMode(savedSettings.forceDarkWebContent)
+                WebExtensionManager.setBackgroundPlay(savedSettings.backgroundPlayEnabled)
+            }
+        }
+
         try {
             val runtime = GeckoRuntimeProvider.get(this)
             geckoRuntime = runtime

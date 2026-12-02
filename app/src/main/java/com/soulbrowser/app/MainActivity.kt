@@ -1,6 +1,7 @@
 package com.soulbrowser.app
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.view.WindowManager
@@ -68,12 +69,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import org.mozilla.geckoview.WebResponse
@@ -239,6 +243,8 @@ private fun SoulApp(
     var activeTabId by browserViewModel.activeTabIdState
 
     var settings by remember { mutableStateOf(BrowserSettingsStore.load(context)) }
+    val currentSettings by rememberUpdatedState(settings)
+    var forceDarkOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     SoulColors.isDark = settings.isDarkMode
     LaunchedEffect(settings.isDarkMode) {
         BrowserActions.applySystemBarTheme(activity, settings.isDarkMode)
@@ -303,12 +309,17 @@ private fun SoulApp(
         }
     }
 
-    LaunchedEffect(showExtensions, showZenSidebar, showMoreMenu) {
-        if (showExtensions || showZenSidebar || showMoreMenu) refreshInstalledExtensions()
+    LaunchedEffect(showExtensions, showZenSidebar, showMoreMenu, showSettings) {
+        if (showExtensions || showZenSidebar || showMoreMenu || showSettings) refreshInstalledExtensions()
     }
-    LaunchedEffect(showPermissionsManager, showPrivacyShield) {
-        if (showPermissionsManager || showPrivacyShield) {
+    LaunchedEffect(showPermissionsManager, showPrivacyShield, showSettings) {
+        if (showPermissionsManager || showPrivacyShield || showSettings) {
             permissionAuditRecords = PermissionAuditStore.load(context)
+        }
+    }
+    LaunchedEffect(showMoreMenu, showSettings) {
+        if (showMoreMenu || showSettings) {
+            offlineSnapshots = WebArchiveSaver.listSavedSnapshots(context)
         }
     }
     var showViewSource by remember { mutableStateOf<String?>(null) }
@@ -489,16 +500,64 @@ private fun SoulApp(
     // Auto-wipe private container sessions when the device screen locks
     DisposableEffect(context) {
         val receiver = AutoWipePrivateReceiver.register(context) {
+            if (!currentSettings.autoWipePrivateOnExit) return@register
             val privateIds = containers.filter { it.isPrivate }.map { it.id }.toSet()
             if (privateIds.isNotEmpty()) {
-                tabs.filter { it.containerId in privateIds }.forEach { runCatching { it.session?.close() } }
+                val wipedIds = tabs.filter { it.containerId in privateIds }.map { it.id }.toSet()
+                tabs.filter { it.containerId in privateIds }.forEach {
+                    runCatching { it.session?.close() }
+                    TabThumbnailCache.remove(it.id)
+                }
                 tabs = tabs.filterNot { it.containerId in privateIds }
+                if (activeTabId in wipedIds) {
+                    val fallback = tabs.lastOrNull { it.workspaceId == activeWorkspace.id } ?: tabs.lastOrNull()
+                    activeTabId = fallback?.id
+                    if (fallback != null) {
+                        activeContainer = containers.firstOrNull { it.id == fallback.containerId } ?: activeContainer
+                    }
+                }
                 browserViewModel.persistCurrentTabs()
             }
         }
         onDispose {
             runCatching { context.unregisterReceiver(receiver) }
         }
+    }
+
+    fun triggerHapticTick() {
+        if (currentSettings.hapticFeedbackEnabled) {
+            HapticFeedbackEngine.tick(activeGeckoView)
+        }
+    }
+
+    fun importBookmarksFromClipboard() {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clipText = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty()
+        val imported = BookmarkHtmlPort.importNetscapeHtml(clipText)
+        if (imported.isEmpty()) {
+            Toast.makeText(context, "Copy Netscape bookmark HTML first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val existingUrls = bookmarks.map { it.url }.toSet()
+        val fresh = imported.filterNot { it.url in existingUrls }
+        if (fresh.isEmpty()) {
+            Toast.makeText(context, "All ${imported.size} bookmark(s) already saved", Toast.LENGTH_SHORT).show()
+            return
+        }
+        bookmarks = bookmarks + fresh
+        SoulStore.saveBookmarks(context, bookmarks)
+        Toast.makeText(context, "Imported ${fresh.size} bookmark(s)", Toast.LENGTH_SHORT).show()
+    }
+
+    fun exportBookmarksToClipboard() {
+        if (bookmarks.isEmpty()) {
+            Toast.makeText(context, "No bookmarks to export", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val html = BookmarkHtmlPort.exportNetscapeHtml(bookmarks)
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Soul Bookmarks HTML", html))
+        Toast.makeText(context, "Bookmarks exported as HTML to clipboard", Toast.LENGTH_SHORT).show()
     }
 
     val permissionDelegate = remember(context, settings.blockAudibleAutoplay) {
@@ -782,11 +841,22 @@ private fun SoulApp(
                         val body = response.body
                         if (body == null) {
                             if (isHttpUrl(response.uri)) {
-                                enqueueSystemDownload(context, response.uri, guessedName)
+                                if (currentSettings.askBeforeDownload) {
+                                    NativeAlertDialog.Builder(context)
+                                        .setTitle("Download file?")
+                                        .setMessage("Save $guessedName to Downloads?")
+                                        .setPositiveButton("Download") { _, _ ->
+                                            enqueueSystemDownload(context, response.uri, guessedName)
+                                        }
+                                        .setNegativeButton("Cancel", null)
+                                        .show()
+                                } else {
+                                    enqueueSystemDownload(context, response.uri, guessedName)
+                                }
                             } else {
                                 Toast.makeText(context, "Download failed: empty response", Toast.LENGTH_SHORT).show()
                             }
-                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        } else if (!currentSettings.askBeforeDownload && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             val appContext = context.applicationContext
                             val fileName = extractDownloadFileName(response)
                             val mime = resolveCleanMimeType(fileName, rawMime)
@@ -880,14 +950,15 @@ private fun SoulApp(
                         runtime = runtime,
                         tabId = newTabId,
                         container = targetContainer,
-                        trackingProtection = settings.trackingProtection,
-                        userAgentProfile = if (settings.desktopModeDefault) {
+                        trackingProtection = currentSettings.trackingProtection,
+                        userAgentProfile = if (currentSettings.desktopModeDefault) {
                             UserAgentProfile.DESKTOP_LINUX
                         } else {
-                            settings.userAgentProfile
+                            currentSettings.userAgentProfile
                         },
                         isSelected = true,
-                        openImmediately = false
+                        openImmediately = false,
+                        backgroundPlayEnabled = currentSettings.backgroundPlayEnabled
                     )
                     val targetUri = uri.ifBlank { "about:blank" }
                     val newTab = SoulTab(
@@ -939,7 +1010,8 @@ private fun SoulApp(
                 settings.userAgentProfile
             },
             isSelected = tab.id == activeTabId,
-            openImmediately = true
+            openImmediately = true,
+            backgroundPlayEnabled = settings.backgroundPlayEnabled
         )
         tabs = tabs.map { current ->
             if (current.id == tabId) {
@@ -947,7 +1019,9 @@ private fun SoulApp(
                     session = session,
                     url = targetUrl,
                     isLoading = targetUrl != "about:blank",
-                    progress = if (targetUrl != "about:blank") 10 else 100
+                    progress = if (targetUrl != "about:blank") 10 else 100,
+                    lastAccessedAt = System.currentTimeMillis(),
+                    isHibernated = false
                 )
             } else {
                 current
@@ -1042,7 +1116,8 @@ private fun SoulApp(
                     title = if (goingBlank) "New Tab" else tab.title,
                     isLoading = !goingBlank,
                     progress = if (goingBlank) 100 else 10,
-                    lastAccessedAt = System.currentTimeMillis()
+                    lastAccessedAt = System.currentTimeMillis(),
+                    isHibernated = false
                 )
             } else {
                 tab
@@ -1071,10 +1146,12 @@ private fun SoulApp(
         }
 
         // 2. Check Calculator
-        val calc = OmniboxCalculator.evaluate(trimmed)
-        if (calc != null) {
-            address = calc
-            return
+        if (settings.omniboxCalculatorEnabled) {
+            val calc = OmniboxCalculator.evaluate(trimmed)
+            if (calc != null) {
+                address = calc
+                return
+            }
         }
 
         // 3. Normal URL / Search
@@ -1159,7 +1236,7 @@ private fun SoulApp(
         previousActiveTabId = activeTabId
         activeTabId = next.id
         activeContainer = containers.firstOrNull { it.id == next.containerId } ?: activeContainer
-        HapticFeedbackEngine.tick(activeGeckoView)
+        triggerHapticTick()
     }
 
     fun openPrivateTab(url: String = "about:blank") {
@@ -1187,7 +1264,7 @@ private fun SoulApp(
             )
         }
         SoulStore.saveBookmarks(context, bookmarks)
-        HapticFeedbackEngine.tick(activeGeckoView)
+        triggerHapticTick()
         Toast.makeText(
             context,
             if (exists) "Removed from Bookmarks" else "Saved to Bookmarks",
@@ -1241,9 +1318,76 @@ private fun SoulApp(
         onDispose { onRegisterKeyCallbacks(null) }
     }
 
+    fun archiveStaleTabsIfNeeded(maxIdleHours: Int) {
+        if (maxIdleHours <= 0 || tabs.isEmpty()) return
+        val (_, stale) = TabAutoArchiver.archiveStaleTabs(tabs, activeTabId, maxIdleHours)
+        if (stale.isEmpty()) return
+        val staleById = stale.associateBy { it.id }
+        val newlyArchivedIds = tabs
+            .filter { it.id in staleById && (!it.isHibernated || it.session != null) }
+            .map { it.id }
+            .toSet()
+        if (newlyArchivedIds.isEmpty()) return
+        tabs.forEach { t ->
+            if (t.id in newlyArchivedIds) {
+                runCatching { t.session?.close() }
+            }
+        }
+        tabs = tabs.map { t ->
+            if (t.id in newlyArchivedIds) staleById[t.id] ?: t else t
+        }
+    }
+
+    fun applySettingsUpdate(updated: BrowserSettings) {
+        val uaChanged = updated.userAgentProfile != settings.userAgentProfile
+        val trackingChanged = updated.trackingProtection != settings.trackingProtection
+        val forceDarkChanged = updated.forceDarkWebContent != settings.forceDarkWebContent
+        val bgPlayChanged = updated.backgroundPlayEnabled != settings.backgroundPlayEnabled
+        val retentionChanged = updated.historyRetentionDays != settings.historyRetentionDays
+
+        settings = updated
+        SoulColors.isDark = updated.isDarkMode
+        enhancementHooks.trackingProtection = updated.trackingProtection
+        enhancementHooks.httpsOnlyMode = updated.httpsOnlyMode
+        enhancementHooks.referrerSanitizationEnabled = updated.referrerSanitizationEnabled
+        enhancementHooks.forceDarkWebContent = updated.forceDarkWebContent
+
+        if (trackingChanged) {
+            tabs.forEach { tab ->
+                val host = tab.url.takeIf(::isHttpUrl)?.let(::extractDisplayHost).orEmpty()
+                val siteAllowed = host.isNotBlank() && AdblockFilterEngine.isSiteAllowlisted(host)
+                val siteTracking = if (host.isNotBlank()) PerSiteShieldStore.load(context, host).trackingProtection else true
+                tab.session?.settings?.useTrackingProtection = updated.trackingProtection && !siteAllowed && siteTracking
+            }
+        }
+        if (uaChanged) {
+            UserAgentSpoofer.apply(activeTab?.session, updated.userAgentProfile, reload = true)
+        }
+        if (forceDarkChanged) {
+            forceDarkOverrides = emptyMap()
+            WebExtensionManager.setGlobalDarkMode(updated.forceDarkWebContent)
+            if (!updated.forceDarkWebContent) {
+                tabs.forEach { tab ->
+                    val session = tab.session ?: return@forEach
+                    val host = tab.url.takeIf(::isHttpUrl)?.let(::extractDisplayHost).orEmpty()
+                    if (host.isNotBlank() && PerSiteShieldStore.load(context, host).forceDarkMode) {
+                        WebExtensionManager.setDarkMode(session, true)
+                    }
+                }
+            }
+        }
+        if (bgPlayChanged) {
+            WebExtensionManager.setBackgroundPlay(updated.backgroundPlayEnabled)
+        }
+        if (retentionChanged && updated.historyRetentionDays > 0) {
+            history = HistoryCleanupPolicy.purgeOlderThanDays(context, updated.historyRetentionDays)
+        }
+        BrowserSettingsStore.save(context, updated)
+    }
+
     // Search suggestion fetcher
-    LaunchedEffect(address, isAddressFocused) {
-        if (isAddressFocused && address.length >= 2 && !address.startsWith("!")) {
+    LaunchedEffect(address, isAddressFocused, settings.searchSuggestionsEnabled) {
+        if (settings.searchSuggestionsEnabled && isAddressFocused && address.length >= 2 && !address.startsWith("!")) {
             searchSuggestions = SearchSuggestionClient.fetchSuggestions(address)
         } else {
             searchSuggestions = emptyList()
@@ -1251,6 +1395,10 @@ private fun SoulApp(
     }
 
     SideEffect {
+        enhancementHooks.trackingProtection = settings.trackingProtection
+        enhancementHooks.httpsOnlyMode = settings.httpsOnlyMode
+        enhancementHooks.referrerSanitizationEnabled = settings.referrerSanitizationEnabled
+        enhancementHooks.forceDarkWebContent = settings.forceDarkWebContent
         enhancementHooks.onFullScreen = { full ->
             isFullscreen = full
             BrowserActions.setImmersiveFullscreen(activity, full)
@@ -1317,7 +1465,10 @@ private fun SoulApp(
         tabs.map { it.id to it.session },
         permissionDelegate,
         settings.desktopModeDefault,
-        settings.trackingProtection
+        settings.trackingProtection,
+        settings.httpsOnlyMode,
+        settings.referrerSanitizationEnabled,
+        settings.forceDarkWebContent
     ) {
         tabs.forEach { tab ->
             val session = tab.session ?: return@forEach
@@ -1368,9 +1519,15 @@ private fun SoulApp(
         }
     }
 
-    LaunchedEffect(activeTabId, activeWorkspace.id) {
+    LaunchedEffect(activeTabId, activeWorkspace.id, settings.backgroundPlayEnabled) {
         val visibleTab = tabs.firstOrNull {
             it.id == activeTabId && it.workspaceId == activeWorkspace.id
+        }
+        if (visibleTab != null && (visibleTab.isHibernated || System.currentTimeMillis() - visibleTab.lastAccessedAt > 5_000L)) {
+            val now = System.currentTimeMillis()
+            tabs = tabs.map { t ->
+                if (t.id == visibleTab.id) t.copy(lastAccessedAt = now, isHibernated = false) else t
+            }
         }
         if (!isAddressFocused) {
             address = visibleTab?.url?.takeUnless { it == "about:blank" } ?: ""
@@ -1389,9 +1546,35 @@ private fun SoulApp(
         }
     }
 
+    LaunchedEffect(settings.autoArchiveTabsHours) {
+        val maxHours = settings.autoArchiveTabsHours
+        if (maxHours <= 0) return@LaunchedEffect
+        while (isActive) {
+            archiveStaleTabsIfNeeded(maxHours)
+            delay(5 * 60_000L)
+        }
+    }
+
     LaunchedEffect(Unit) {
+        if (settings.historyRetentionDays > 0) {
+            history = HistoryCleanupPolicy.purgeOlderThanDays(context, settings.historyRetentionDays)
+        }
+        val launchedWithExternalUrl = !incomingUrl.isNullOrBlank()
         restoreSavedTabs()
-        if (tabs.isEmpty()) createTab()
+        if (!launchedWithExternalUrl && settings.startupMode == "home") {
+            val existingBlank = tabs.lastOrNull {
+                it.workspaceId == activeWorkspace.id && it.url == "about:blank"
+            }
+            if (existingBlank != null) {
+                activeTabId = existingBlank.id
+                activeContainer = containers.firstOrNull { it.id == existingBlank.containerId } ?: activeContainer
+                address = ""
+            } else {
+                createTab(url = "about:blank")
+            }
+        } else if (tabs.isEmpty()) {
+            createTab()
+        }
     }
 
     MaterialTheme(
@@ -1437,7 +1620,7 @@ private fun SoulApp(
                 blockedCount = AdblockFilterEngine.totalBlocked(),
                 workspaceTabCount = workspaceTabCount,
                 customSearchEngines = customSearchEngines,
-                searchSuggestions = searchSuggestions,
+                searchSuggestions = if (settings.searchSuggestionsEnabled) searchSuggestions else emptyList(),
                 onAddressChange = { address = it },
                 onFocusChange = { isAddressFocused = it },
                 onSubmitAddress = { submitAddress() },
@@ -1448,7 +1631,7 @@ private fun SoulApp(
                 onSwipeTabDelta = { delta -> switchWorkspaceTabByDelta(delta) },
                 onOpenSidebar = { showZenSidebar = true },
                 onOpenPrivacyShield = { threat ->
-                    if (threat?.isSuspicious == true) {
+                    if (settings.phishingGuardEnabled && threat?.isSuspicious == true) {
                         Toast.makeText(context, threat.reason ?: "Suspicious URL detected", Toast.LENGTH_LONG).show()
                     }
                     showPrivacyShield = true
@@ -1458,7 +1641,7 @@ private fun SoulApp(
                     activeTab?.let { tab ->
                         if (tab.isLoading) tab.session?.stop() else tab.session?.reload()
                     }
-                    HapticFeedbackEngine.tick(activeGeckoView)
+                    triggerHapticTick()
                 },
                 onLaunchQr = {
                     runCatching { qrScannerLauncher.launch(Unit) }
@@ -1470,9 +1653,12 @@ private fun SoulApp(
                 },
                 onOpenTabs = {
                     showVisualTabs = true
-                    HapticFeedbackEngine.tick(activeGeckoView)
+                    triggerHapticTick()
                 },
-                onOpenMenu = { showMoreMenu = true }
+                onOpenMenu = { showMoreMenu = true },
+                omniboxCalculatorEnabled = settings.omniboxCalculatorEnabled,
+                swipeToolbarToSwitchTabs = settings.swipeToolbarToSwitchTabs,
+                phishingGuardEnabled = settings.phishingGuardEnabled
             )
         }
 
@@ -1499,7 +1685,7 @@ private fun SoulApp(
                             workspaceTabCount = workspaceTabCount,
                             onOpenSidebar = {
                                 showZenSidebar = true
-                                HapticFeedbackEngine.tick(activeGeckoView)
+                                triggerHapticTick()
                             },
                             onBack = {
                                 when {
@@ -1516,15 +1702,15 @@ private fun SoulApp(
                                         navigateTo("about:blank")
                                     }
                                 }
-                                HapticFeedbackEngine.tick(activeGeckoView)
+                                triggerHapticTick()
                             },
                             onForward = {
                                 activeTab?.session?.goForward()
-                                HapticFeedbackEngine.tick(activeGeckoView)
+                                triggerHapticTick()
                             },
                             onOpenContainers = {
                                 showContainers = true
-                                HapticFeedbackEngine.tick(activeGeckoView)
+                                triggerHapticTick()
                             },
                             onHome = {
                                 if (activeArticle != null) {
@@ -1541,19 +1727,19 @@ private fun SoulApp(
                                     address = ""
                                     navigateTo("about:blank")
                                 }
-                                HapticFeedbackEngine.tick(activeGeckoView)
+                                triggerHapticTick()
                             },
                             onOpenWorkspaces = {
                                 showSpaces = true
-                                HapticFeedbackEngine.tick(activeGeckoView)
+                                triggerHapticTick()
                             },
                             onOpenTabs = {
                                 showVisualTabs = true
-                                HapticFeedbackEngine.tick(activeGeckoView)
+                                triggerHapticTick()
                             },
                             onNewTab = {
                                 createTab()
-                                HapticFeedbackEngine.tick(activeGeckoView)
+                                triggerHapticTick()
                             }
                         )
                     }
@@ -1622,7 +1808,9 @@ private fun SoulApp(
                                         activeArticle = null
                                         ttsEngine.stop()
                                         isTtsPlaying = false
-                                    }
+                                    },
+                                    defaultFontSp = settings.readerFontSp,
+                                    defaultThemeName = settings.readerThemeName
                                 )
                             } else if (activeTab == null || activeSession == null || activeTab.url == "about:blank") {
                                 ZenHomePanel(
@@ -1749,11 +1937,11 @@ private fun SoulApp(
                                         address = ""
                                         navigateTo("about:blank")
                                     }
-                                    HapticFeedbackEngine.tick(activeGeckoView)
+                                    triggerHapticTick()
                                 },
                                 onGoForward = {
                                     activeTab?.session?.goForward()
-                                    HapticFeedbackEngine.tick(activeGeckoView)
+                                    triggerHapticTick()
                                 }
                             ) {
                                 contentBox()
@@ -2037,6 +2225,15 @@ private fun SoulApp(
 
         // Browser More Options Menu
         if (showMoreMenu) {
+            val activeHost = activeTab?.url?.takeIf(::isHttpUrl)?.let(::extractDisplayHost).orEmpty()
+            val activeOverrideKey = activeTab?.let { "${it.id}|$activeHost" }
+            val activeForceDark = activeTab?.let {
+                forceDarkOverrides[activeOverrideKey] ?: (
+                    settings.forceDarkWebContent ||
+                        (activeHost.isNotBlank() && PerSiteShieldStore.load(context, activeHost).forceDarkMode)
+                    )
+            } ?: settings.forceDarkWebContent
+
             BrowserMoreMenuDialog(
                 isDarkMode = settings.isDarkMode,
                 onToggleDarkMode = {
@@ -2064,6 +2261,25 @@ private fun SoulApp(
                 trackersBlockedCount = AdblockFilterEngine.totalBlocked(),
                 offlineCount = offlineSnapshots.size,
                 extensionCount = installedExtensions.count { !it.isBuiltIn },
+                textSizePercent = settings.textSizePercent,
+                onTextSizeChange = { newPercent ->
+                    val updated = settings.copy(textSizePercent = newPercent.coerceIn(75, 175))
+                    settings = updated
+                    BrowserSettingsStore.save(context, updated)
+                },
+                forceDarkWeb = activeForceDark,
+                onToggleForceDarkWeb = {
+                    activeTab?.let { tab ->
+                        val nextDark = !activeForceDark
+                        val key = "${tab.id}|$activeHost"
+                        forceDarkOverrides = forceDarkOverrides + (key to nextDark)
+                        if (activeHost.isNotBlank()) {
+                            val existingPolicy = PerSiteShieldStore.load(context, activeHost)
+                            PerSiteShieldStore.save(context, existingPolicy.copy(forceDarkMode = nextDark))
+                        }
+                        WebExtensionManager.setDarkMode(tab.session, nextDark)
+                    }
+                },
                 onOpenZenSidebar = { showZenSidebar = true },
                 onNewTab = { createTab() },
                 onNewPrivateTab = { openPrivateTab() },
@@ -2124,7 +2340,7 @@ private fun SoulApp(
                 onCopyUrl = {
                     activeTab?.let {
                         val isPrivate = containers.firstOrNull { c -> c.id == it.containerId }?.isPrivate == true
-                        if (isPrivate) {
+                        if (isPrivate && settings.autoClearPrivateClipboard) {
                             ClipboardAutoClear.copySensitive(context, coroutineScope, it.url)
                             Toast.makeText(context, "Copied (auto-clears in 60s)", Toast.LENGTH_SHORT).show()
                         } else {
@@ -2174,16 +2390,6 @@ private fun SoulApp(
                         if (isHttpUrl(tab.url)) {
                             extractAndShowReader(tab.url, speakAloud = false)
                         }
-                    }
-                },
-                onTranslate = {
-                    activeTab?.takeIf { it.url != "about:blank" }?.let { tab ->
-                        navigateTo(PageTranslateHelper.buildTranslatedUrl(tab.url))
-                    }
-                },
-                onScreenshot = {
-                    if (activeTab?.url?.let { it != "about:blank" } == true) {
-                        FullPageScreenshotter.captureAndSave(context, activeGeckoView)
                     }
                 },
                 onSplitScreen = {
@@ -2268,25 +2474,48 @@ private fun SoulApp(
             )
         }
 
-        // Settings Dialog
+        // Settings Sheet
         if (showSettings) {
-            BrowserSettingsDialog(
+            BrowserSettingsSheet(
                 settings = settings,
-                onUpdate = { updated ->
-                    val uaChanged = updated.userAgentProfile != settings.userAgentProfile
-                    settings = updated
-                    SoulColors.isDark = updated.isDarkMode
-                    tabs.forEach { tab ->
-                        tab.session?.settings?.useTrackingProtection = updated.trackingProtection
-                    }
-                    if (uaChanged) {
-                        UserAgentSpoofer.apply(activeTab?.session, updated.userAgentProfile, reload = true)
-                    }
-                    BrowserSettingsStore.save(context, updated)
+                onUpdate = { updated -> applySettingsUpdate(updated) },
+                onDismiss = { showSettings = false },
+                customSearchEngines = customSearchEngines,
+                onSaveCustomSearchEngines = { updatedList ->
+                    customSearchEngines = updatedList
+                    CustomSearchEngineStore.save(context, updatedList)
                 },
                 onOpenCustomSearch = { showCustomSearchDialog = true },
+                onChangeHomeCover = { homeCoverPicker.launch(arrayOf("image/*")) },
+                onResetHomeCover = {
+                    val updated = settings.copy(homeCoverUri = null)
+                    settings = updated
+                    BrowserSettingsStore.save(context, updated)
+                },
                 onOpenPermissions = { showPermissionsManager = true },
-                onDismiss = { showSettings = false }
+                onOpenClearData = { showClearDataDialog = true },
+                onOpenDownloads = { showDownloads = true },
+                onOpenOfflinePages = {
+                    offlineSnapshots = WebArchiveSaver.listSavedSnapshots(context)
+                    showOfflinePages = true
+                },
+                onOpenWorkspaces = { showSpaces = true },
+                onOpenContainers = { showContainers = true },
+                onOpenExtensions = { showExtensions = true },
+                onImportBookmarksHtml = { importBookmarksFromClipboard() },
+                onExportBookmarksHtml = { exportBookmarksToClipboard() },
+                onPurgeHistoryNow = { days ->
+                    history = HistoryCleanupPolicy.purgeOlderThanDays(context, days)
+                },
+                permissionCount = permissionAuditRecords.size,
+                downloadCount = downloadRecords.size,
+                offlineCount = offlineSnapshots.size,
+                bookmarkCount = bookmarks.size,
+                extensionCount = installedExtensions.count { !it.isBuiltIn },
+                workspacesCount = workspaces.size,
+                containersCount = containers.size,
+                activeWorkspaceName = activeWorkspace.name,
+                activeContainerName = activeContainer.name
             )
         }
 
@@ -2296,6 +2525,13 @@ private fun SoulApp(
                 onRevoke = { record ->
                     permissionAuditRecords = PermissionAuditStore.revoke(context, record)
                     Toast.makeText(context, "Revoked ${record.permissionName} for ${record.host}", Toast.LENGTH_SHORT).show()
+                },
+                onRevokeAll = {
+                    permissionAuditRecords.toList().forEach { record ->
+                        PermissionAuditStore.revoke(context, record)
+                    }
+                    permissionAuditRecords = PermissionAuditStore.load(context)
+                    Toast.makeText(context, "All site permissions revoked", Toast.LENGTH_SHORT).show()
                 },
                 onDismiss = { showPermissionsManager = false }
             )
@@ -2318,8 +2554,13 @@ private fun SoulApp(
                     }
                 },
                 onCopyUrl = {
-                    BrowserActions.copyToClipboard(context, it)
-                    Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                    if (isActivePrivate && settings.autoClearPrivateClipboard) {
+                        ClipboardAutoClear.copySensitive(context, coroutineScope, it)
+                        Toast.makeText(context, "Copied (auto-clears in 60s)", Toast.LENGTH_SHORT).show()
+                    } else {
+                        BrowserActions.copyToClipboard(context, it)
+                        Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 onShareUrl = { BrowserActions.shareUrl(context, it) },
                 onDismiss = { contextElement = null }
@@ -2514,109 +2755,36 @@ private fun SoulApp(
             )
         }
 
-        // Bookmarks Dialog
+        // Bookmarks Library Sheet
         if (showBookmarks) {
-            AlertDialog(
-                onDismissRequest = { showBookmarks = false },
-                containerColor = Panel,
-                title = { Text("Bookmarks", color = SoulColors.Text) },
-                text = {
-                    if (bookmarks.isEmpty()) {
-                        Text("No bookmarks yet. Tap the star to bookmark a page.", color = Muted)
+            BookmarkLibraryDialog(
+                bookmarks = bookmarks,
+                pinnedUrls = speedDials.map { it.url }.toSet(),
+                onOpen = { item -> navigateTo(item.url) },
+                onEdit = { item -> editingBookmark = item },
+                onPinToSpeedDial = { item ->
+                    val alreadyPinned = speedDials.any { it.url == item.url }
+                    if (alreadyPinned) {
+                        speedDials = speedDials.filterNot { it.url == item.url }
+                        SoulStore.saveSpeedDials(context, speedDials)
+                        Toast.makeText(context, "Unpinned from Home shortcuts", Toast.LENGTH_SHORT).show()
                     } else {
-                        LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                            items(bookmarks, key = { it.url }) { item ->
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            navigateTo(item.url)
-                                            showBookmarks = false
-                                        }
-                                        .padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Default.Bookmark, null, tint = Lavender)
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            item.title,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            color = SoulColors.Text
-                                        )
-                                        Text(
-                                            item.url,
-                                            color = Muted,
-                                            fontSize = 10.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { editingBookmark = item }
-                                    ) {
-                                        Icon(Icons.Default.Edit, "Edit", tint = Lavender, modifier = Modifier.size(16.dp))
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            val speedDial = SpeedDialItem(item.title, item.url)
-                                            speedDials = (listOf(speedDial) + speedDials.filterNot { it.url == speedDial.url })
-                                            SoulStore.saveSpeedDials(context, speedDials)
-                                            Toast.makeText(context, "Pinned to Home shortcuts", Toast.LENGTH_SHORT).show()
-                                        }
-                                    ) {
-                                        Icon(Icons.Default.PushPin, "Pin to Home", tint = SoulColors.Mint, modifier = Modifier.size(16.dp))
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            bookmarks = bookmarks.filterNot { it.url == item.url }
-                                            SoulStore.saveBookmarks(context, bookmarks)
-                                        }
-                                    ) {
-                                        Icon(Icons.Default.Close, "Remove", tint = Muted)
-                                    }
-                                }
-                            }
-                        }
+                        val speedDial = SpeedDialItem(item.title, item.url)
+                        speedDials = listOf(speedDial) + speedDials
+                        SoulStore.saveSpeedDials(context, speedDials)
+                        Toast.makeText(context, "Pinned to Home shortcuts", Toast.LENGTH_SHORT).show()
                     }
                 },
-                dismissButton = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(
-                            onClick = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val clipText = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                                val imported = BookmarkHtmlPort.importNetscapeHtml(clipText)
-                                if (imported.isNotEmpty()) {
-                                    val existingUrls = bookmarks.map { it.url }.toSet()
-                                    val fresh = imported.filterNot { it.url in existingUrls }
-                                    bookmarks = bookmarks + fresh
-                                    SoulStore.saveBookmarks(context, bookmarks)
-                                    Toast.makeText(context, "Imported ${fresh.size} bookmark(s)", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    Toast.makeText(context, "Copy Netscape bookmark HTML first", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        ) {
-                            Text("Import HTML", color = Lavender)
-                        }
-                        if (bookmarks.isNotEmpty()) {
-                            TextButton(
-                                onClick = {
-                                    val html = BookmarkHtmlPort.exportNetscapeHtml(bookmarks)
-                                    BrowserActions.copyToClipboard(context, html)
-                                    Toast.makeText(context, "Bookmarks exported as HTML to clipboard", Toast.LENGTH_SHORT).show()
-                                }
-                            ) {
-                                Text("Export HTML", color = SoulColors.Mint)
-                            }
-                        }
-                    }
+                onDelete = { item ->
+                    bookmarks = bookmarks.filterNot { it.url == item.url }
+                    SoulStore.saveBookmarks(context, bookmarks)
                 },
-                confirmButton = {
-                    TextButton(onClick = { showBookmarks = false }) { Text("Close", color = Lavender) }
-                }
+                onImportBookmarks = { fresh ->
+                    bookmarks = bookmarks + fresh
+                    SoulStore.saveBookmarks(context, bookmarks)
+                },
+                onExportBookmarks = { exportBookmarksToClipboard() },
+                onDismiss = { showBookmarks = false }
             )
         }
 
@@ -2681,9 +2849,50 @@ private fun SoulApp(
                         TabThumbnailCache.remove(it.id)
                     }
                     tabs = emptyList()
+                    splitViewState = SplitViewReducer.closeSplit()
                     createTab()
                     GeckoCacheController.nukeAllBrowsingData(runtime) {
                         Toast.makeText(context, "All browsing data cleared", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onClearCookiesAndSiteData = {
+                    val flags = StorageController.ClearFlags.COOKIES or
+                        StorageController.ClearFlags.DOM_STORAGES
+                    runtime.storageController.clearData(flags).accept(
+                        {
+                            Toast.makeText(context, "Cookies & site data cleared", Toast.LENGTH_SHORT).show()
+                        },
+                        {
+                            Toast.makeText(context, "Cookies & site data cleared", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                },
+                onCloseAllTabs = {
+                    tabs.forEach {
+                        runCatching { it.session?.close() }
+                        TabThumbnailCache.remove(it.id)
+                    }
+                    tabs = emptyList()
+                    splitViewState = SplitViewReducer.closeSplit()
+                    createTab()
+                    Toast.makeText(context, "All open tabs closed", Toast.LENGTH_SHORT).show()
+                },
+                onClearHistoryRange = { range ->
+                    val maxAge = range.maxAgeMs
+                    if (maxAge == null) {
+                        history = HistoryStore.clear(context)
+                        Toast.makeText(context, "Browsing history cleared", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val cutoff = System.currentTimeMillis() - maxAge
+                        HistoryStore.load(context)
+                            .filter { it.visitedAt >= cutoff }
+                            .forEach { HistoryStore.remove(context, it.url) }
+                        history = HistoryStore.load(context)
+                        Toast.makeText(
+                            context,
+                            "Cleared history (${range.label.lowercase()})",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 },
                 onDismiss = { showClearDataDialog = false }

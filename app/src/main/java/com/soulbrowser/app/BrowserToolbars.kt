@@ -167,13 +167,24 @@ internal fun BrowserOmniboxSection(
     onLaunchQr: () -> Unit,
     onLaunchVoice: () -> Unit,
     onOpenTabs: () -> Unit,
-    onOpenMenu: () -> Unit
+    onOpenMenu: () -> Unit,
+    omniboxCalculatorEnabled: Boolean = true,
+    swipeToolbarToSwitchTabs: Boolean = true,
+    phishingGuardEnabled: Boolean = true
 ) {
-    val calcResult = remember(address, isAddressFocused) {
-        if (isAddressFocused && address.isNotBlank()) OmniboxCalculator.evaluate(address) else null
+    val calcResult = remember(address, isAddressFocused, omniboxCalculatorEnabled) {
+        if (omniboxCalculatorEnabled && isAddressFocused && address.isNotBlank()) {
+            OmniboxCalculator.evaluate(address)
+        } else {
+            null
+        }
     }
-    val threatReport = remember(activeTab?.url) {
-        activeTab?.url?.takeIf { isHttpUrl(it) }?.let { PhishingUrlGuard.inspect(it) }
+    val threatReport = remember(activeTab?.url, phishingGuardEnabled) {
+        if (phishingGuardEnabled) {
+            activeTab?.url?.takeIf { isHttpUrl(it) }?.let { PhishingUrlGuard.inspect(it) }
+        } else {
+            null
+        }
     }
 
     val helpersBlock: @Composable () -> Unit = {
@@ -295,8 +306,8 @@ internal fun BrowserOmniboxSection(
                         if (isPrivatePage) SoulColors.Rose.copy(alpha = 0.55f) else SoulColors.Border,
                         RoundedCornerShape(20.dp)
                     )
-                    .pointerInput(isAddressFocused) {
-                        if (!isAddressFocused) {
+                    .pointerInput(isAddressFocused, swipeToolbarToSwitchTabs) {
+                        if (!isAddressFocused && swipeToolbarToSwitchTabs) {
                             detectHorizontalDragGestures(
                                 onDragStart = { dragAccum = 0f },
                                 onDragEnd = {

@@ -26,10 +26,22 @@ fun ReaderModeOverlay(
     article: ReaderArticle,
     onReadAloud: (String) -> Unit,
     onSaveReadingList: () -> Unit = {},
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    defaultFontSp: Int = 18,
+    defaultThemeName: String = "MATCH_APP"
 ) {
-    var fontSizeSp by remember { mutableFloatStateOf(17f) }
-    var readerTheme by remember { mutableIntStateOf(if (SoulColors.isDark) 2 else 0) } // 0: Light, 1: Sepia, 2: Dark
+    val initialTheme = when (defaultThemeName.uppercase()) {
+        "LIGHT" -> 0
+        "SEPIA" -> 1
+        "DARK" -> 2
+        else -> if (SoulColors.isDark) 2 else 0
+    }
+    var fontSizeSp by remember(defaultFontSp) {
+        mutableFloatStateOf(defaultFontSp.coerceIn(13, 26).toFloat())
+    }
+    var readerTheme by remember(defaultThemeName) {
+        mutableIntStateOf(initialTheme)
+    } // 0: Light, 1: Sepia, 2: Dark
     val bg = when (readerTheme) {
         1 -> Color(0xFFF6EFE2)
         2 -> Color(0xFF140D26)
