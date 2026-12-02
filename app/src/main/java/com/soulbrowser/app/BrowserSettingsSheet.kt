@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
@@ -266,6 +267,12 @@ private val SETTINGS_SEARCH_INDEX = listOf(
     ),
     SearchableSetting(
         SettingsSection.PRIVACY_ADBLOCK_DOH,
+        "Private Space App PIN",
+        "pin lock password private space container biometric",
+        { "Set, change, or clear 4–8 digit app PIN" }
+    ),
+    SearchableSetting(
+        SettingsSection.PRIVACY_ADBLOCK_DOH,
         "Adblock custom rules & hosts import",
         "block domain hosts file list filter",
         { "${AdblockFilterEngine.ruleCount()} active rules" }
@@ -380,6 +387,8 @@ fun BrowserSettingsSheet(
     }
 
     var adblockRules by remember { mutableStateOf<List<String>>(emptyList()) }
+    var hasAppLockPin by remember { mutableStateOf(AppLockPinStore.hasPin(context)) }
+    var showAppLockPinDialog by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         AdblockFilterEngine.init(context)
         adblockRules = AdblockFilterEngine.getCustomRules()
@@ -1204,6 +1213,8 @@ fun BrowserSettingsSheet(
                                     "$containersCount container(s)"
                                 }
                             ) { onDismiss(); onOpenContainers() }
+                            GroupDivider()
+                            PrivateSpacePinRow(hasPin = hasAppLockPin) { showAppLockPinDialog = true }
                         }
                     }
 
@@ -1248,6 +1259,8 @@ fun BrowserSettingsSheet(
                                 subtitle = "Close all private tabs automatically when screen locks",
                                 checked = settings.autoWipePrivateOnExit
                             ) { onUpdate(settings.copy(autoWipePrivateOnExit = it)) }
+                            GroupDivider()
+                            PrivateSpacePinRow(hasPin = hasAppLockPin) { showAppLockPinDialog = true }
                         }
 
                         SettingsSectionLabel("ADBLOCK CUSTOM RULES & HOSTS IMPORT")
@@ -1681,6 +1694,23 @@ fun BrowserSettingsSheet(
             }
         }
     }
+
+    if (showAppLockPinDialog) {
+        AppLockPinSetupDialog(
+            hasExistingPin = hasAppLockPin,
+            onSavePin = { pin ->
+                AppLockPinStore.setPin(context, pin)
+                hasAppLockPin = AppLockPinStore.hasPin(context)
+                Toast.makeText(context, "Private Space App PIN saved", Toast.LENGTH_SHORT).show()
+            },
+            onClearPin = {
+                AppLockPinStore.clearPin(context)
+                hasAppLockPin = AppLockPinStore.hasPin(context)
+                Toast.makeText(context, "Private Space App PIN cleared", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showAppLockPinDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -1867,6 +1897,20 @@ private fun SettingsActionRow(
             modifier = Modifier.size(16.dp)
         )
     }
+}
+
+@Composable
+private fun PrivateSpacePinRow(
+    hasPin: Boolean,
+    onClick: () -> Unit
+) {
+    SettingsActionRow(
+        icon = Icons.Default.Lock,
+        accent = SoulColors.Rose,
+        title = "Private Space App PIN",
+        subtitle = if (hasPin) "PIN set · Change or clear" else "Not set · Set 4–8 digit PIN",
+        onClick = onClick
+    )
 }
 
 @Composable
