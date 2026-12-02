@@ -1606,6 +1606,27 @@ private fun SoulApp(
         val canStepBack = activeArticle != null || showFindBar || splitViewState.isEnabled ||
             activeTab?.canGoBack == true || isOnWebPage
 
+        val networkStatus by remember(context) {
+            NetworkConnectivityMonitor.observe(context)
+        }.collectAsState(initial = NetworkStatus(isOnline = true, isMetered = false))
+        var offlineBannerDismissed by remember { mutableStateOf(false) }
+        LaunchedEffect(networkStatus.isOnline) {
+            if (networkStatus.isOnline) {
+                offlineBannerDismissed = false
+            }
+        }
+
+        var showQuickTabPill by remember { mutableStateOf(false) }
+        LaunchedEffect(activeTabId) {
+            if (previousActiveTabId != null && previousActiveTabId != activeTabId) {
+                showQuickTabPill = true
+                delay(4000L)
+                showQuickTabPill = false
+            } else {
+                showQuickTabPill = false
+            }
+        }
+
         val renderOmnibox: @Composable (Boolean) -> Unit = { bottomMode ->
             BrowserOmniboxSection(
                 activeTab = activeTab,
@@ -1974,6 +1995,107 @@ private fun SoulApp(
                                 onStop = {
                                     ttsEngine.stop()
                                     isTtsPlaying = false
+                                }
+                            )
+                        }
+                    }
+
+                    // Offline Connectivity Pill Banner
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !networkStatus.isOnline && !offlineBannerDismissed && !isFullscreen,
+                        enter = androidx.compose.animation.fadeIn(),
+                        exit = androidx.compose.animation.fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(
+                                top = if (isTtsPlaying) 58.dp else 10.dp,
+                                start = 16.dp,
+                                end = 16.dp
+                            )
+                    ) {
+                        Surface(
+                            color = Panel,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, SoulColors.Amber.copy(alpha = 0.55f)),
+                            shadowElevation = 4.dp
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.WifiOff,
+                                    contentDescription = "Offline",
+                                    tint = SoulColors.Amber,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    "Offline · Viewing cached pages",
+                                    color = SoulColors.Text,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (isOnWebPage) {
+                                    Text(
+                                        "Retry",
+                                        color = Lavender,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable { activeTab?.session?.reload() }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Dismiss offline banner",
+                                    tint = Muted,
+                                    modifier = Modifier
+                                        .size(15.dp)
+                                        .clickable { offlineBannerDismissed = true }
+                                )
+                            }
+                        }
+                    }
+
+                    // Quick Tab Switcher Pill (auto-hides after 4s)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showQuickTabPill && previousTab != null && !isFullscreen && isOnWebPage,
+                        enter = androidx.compose.animation.fadeIn(),
+                        exit = androidx.compose.animation.fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 14.dp, bottom = 14.dp)
+                    ) {
+                        val prevTab = previousTab
+                        if (prevTab != null) {
+                            val targetContainer = containers.firstOrNull { it.id == prevTab.containerId } ?: activeContainer
+                            val displayPrev = if (targetContainer.isPrivate && !isActivePrivate) {
+                                prevTab.copy(title = "Private Tab", url = "about:blank")
+                            } else {
+                                prevTab
+                            }
+                            QuickTabSwitcherPill(
+                                previousTab = displayPrev,
+                                onSwitch = {
+                                    val switchAction = {
+                                        previousActiveTabId = activeTabId
+                                        activeTabId = prevTab.id
+                                        activeContainer = targetContainer
+                                        activeWorkspace = workspaces.firstOrNull { it.id == prevTab.workspaceId } ?: activeWorkspace
+                                        showQuickTabPill = false
+                                        triggerHapticTick()
+                                    }
+                                    if (targetContainer.isPrivate && !isActivePrivate) {
+                                        requestPrivateAccess(switchAction)
+                                    } else {
+                                        switchAction()
+                                    }
                                 }
                             )
                         }
