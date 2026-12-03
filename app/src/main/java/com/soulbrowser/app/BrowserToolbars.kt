@@ -277,18 +277,15 @@ internal fun ZenBottomNavigationPill(
             localOrder.forEach { itemId ->
                 key(itemId) {
                     val isEditing = editingItemId == itemId
-                    val onItemClick: () -> Unit = when (itemId) {
-                        "sidebar" -> onOpenSidebar
-                        "back" -> {
-                            if (canStepBack) onBack()
+                    val onItemClick: () -> Unit = {
+                        when (itemId) {
+                            "sidebar" -> onOpenSidebar()
+                            "back" -> if (canStepBack) onBack()
+                            "forward" -> if (canGoForward) onForward()
+                            "containers" -> onOpenContainers()
+                            "workspaces" -> onOpenWorkspaces()
+                            "new_tab" -> onNewTab()
                         }
-                        "forward" -> {
-                            if (canGoForward) onForward()
-                        }
-                        "containers" -> onOpenContainers
-                        "workspaces" -> onOpenWorkspaces
-                        "new_tab" -> onNewTab
-                        else -> {}
                     }
 
                     Box(
