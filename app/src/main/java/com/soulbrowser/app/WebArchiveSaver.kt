@@ -19,7 +19,9 @@ object WebArchiveSaver {
     }
 
     fun listSavedSnapshots(context: Context): List<File> =
-        File(context.filesDir, "offline_pages").listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList()
+        runCatching {
+            File(context.filesDir, "offline_pages").listFiles()?.sortedByDescending { it.lastModified() }
+        }.getOrNull() ?: emptyList()
 
     fun deleteSnapshot(file: File): Boolean = runCatching { file.delete() }.getOrDefault(false)
 }

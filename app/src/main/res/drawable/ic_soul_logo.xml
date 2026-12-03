@@ -54,20 +54,8 @@
     <path
         android:pathData="M31.85,3 L96.15,3 C120.3,3 125,7.7 125,31.85 L125,96.15 C125,120.3 120.3,125 96.15,125 L31.85,125 C7.7,125 3,120.3 3,96.15 L3,31.85 C3,7.7 7.7,3 31.85,3 Z"
         android:fillColor="#00000000"
-        android:strokeWidth="2.1">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="10"
-                android:startY="10"
-                android:endX="118"
-                android:endY="118">
-                <item android:offset="0.0" android:color="#D4C084FC" />
-                <item android:offset="0.5" android:color="#596366F1" />
-                <item android:offset="1.0" android:color="#D92DD4BF" />
-            </gradient>
-        </aapt:attr>
-    </path>
+        android:strokeColor="#B3C084FC"
+        android:strokeWidth="2.1" />
 
     <!-- Subtle Portal Ambient Glow -->
     <path android:pathData="M116.29,64 C116.29,92.88 92.88,116.29 64,116.29 C35.12,116.29 11.71,92.88 11.71,64 C11.71,35.12 35.12,11.71 64,11.71 C92.88,11.71 116.29,35.12 116.29,64 Z">
@@ -135,21 +123,9 @@
     <path
         android:pathData="M105.2,56.74 C106.73,65.44 105.47,74.4 101.6,82.34"
         android:fillColor="#00000000"
+        android:strokeColor="#B35EEAD4"
         android:strokeWidth="2.74"
-        android:strokeLineCap="round">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="100.52"
-                android:startY="50.72"
-                android:endX="100.52"
-                android:endY="87.24">
-                <item android:offset="0.0" android:color="#30C084FC" />
-                <item android:offset="0.5" android:color="#CC5EEAD4" />
-                <item android:offset="1.0" android:color="#336366F1" />
-            </gradient>
-        </aapt:attr>
-    </path>
+        android:strokeLineCap="round" />
 
     <!-- Central Ether Compass & Horizon Spear -->
     <path android:pathData="M64.83,49.39 C67.54,59.76 74.65,61.95 98.69,64 C74.65,66.05 67.54,68.24 64.83,78.61 C63.33,68.24 59.39,66.05 46.07,64 C59.39,61.95 63.33,59.76 64.83,49.39 Z">

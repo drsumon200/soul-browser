@@ -32,7 +32,7 @@ object DohStore {
     private const val KEY = "provider"
 
     fun load(c: Context): DohProvider =
-        DohProvider.fromName(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null))
+        DohProvider.fromName(runCatching { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) }.getOrNull())
 
     fun save(c: Context, p: DohProvider) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, p.name).apply()

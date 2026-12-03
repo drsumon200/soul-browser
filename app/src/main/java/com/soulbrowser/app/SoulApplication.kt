@@ -57,12 +57,54 @@ object GeckoRuntimeProvider {
 }
 
 class SoulApplication : Application() {
+    companion object {
+        private const val CRASH_PREFS = "soul_crash_diagnostics"
+        private const val KEY_LAST_CRASH_LOG = "last_crash_log"
+        private const val MAX_CRASH_LOG_CHARS = 8000
+
+        fun saveCrashLog(context: Context, logText: String, synchronous: Boolean = false) {
+            runCatching {
+                val clean = logText.trim().take(MAX_CRASH_LOG_CHARS)
+                if (clean.isEmpty()) return
+                val editor = context.applicationContext
+                    .getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_LAST_CRASH_LOG, clean)
+                if (synchronous) editor.commit() else editor.apply()
+            }
+        }
+
+        fun loadCrashLog(context: Context): String? = runCatching {
+            context.applicationContext
+                .getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_LAST_CRASH_LOG, null)
+                ?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+
+        fun clearCrashLog(context: Context) {
+            runCatching {
+                context.applicationContext
+                    .getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .remove(KEY_LAST_CRASH_LOG)
+                    .apply()
+            }
+        }
+    }
+
     @Volatile
     var geckoRuntime: GeckoRuntime? = null
         private set
 
+    @Volatile
+    var runtimeInitError: Throwable? = null
+        private set
+
     fun requireRuntime(): GeckoRuntime =
-        geckoRuntime ?: GeckoRuntimeProvider.get(this).also { geckoRuntime = it }
+        geckoRuntime ?: GeckoRuntimeProvider.get(this).also {
+            geckoRuntime = it
+            runtimeInitError = null
+        }
 
     override fun onCreate() {
         super.onCreate()
@@ -73,6 +115,10 @@ class SoulApplication : Application() {
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             Log.e("SoulBrowser", "Uncaught exception in thread ${thread.name}", throwable)
+            val trace = runCatching { Log.getStackTraceString(throwable) }
+                .getOrElse { "${throwable.javaClass.name}: ${throwable.message}" }
+            val report = "Thread: ${thread.name}\n$trace"
+            saveCrashLog(this, report, synchronous = true)
             defaultHandler?.uncaughtException(thread, throwable)
         }
 
@@ -89,11 +135,18 @@ class SoulApplication : Application() {
         try {
             val runtime = GeckoRuntimeProvider.get(this)
             geckoRuntime = runtime
+            runtimeInitError = null
             runCatching {
                 WebExtensionManager.ensureInstalled(runtime)
             }
         } catch (t: Throwable) {
+            runtimeInitError = t
             Log.e("SoulBrowser", "Critical failure initializing GeckoRuntime", t)
+            saveCrashLog(
+                this,
+                "GeckoRuntime init failure:\n${Log.getStackTraceString(t)}",
+                synchronous = true
+            )
         }
     }
 

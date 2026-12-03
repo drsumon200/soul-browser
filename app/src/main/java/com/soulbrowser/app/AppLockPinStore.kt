@@ -9,7 +9,7 @@ object AppLockPinStore {
     private const val SALT = "soul_v1_salt_"
 
     fun hasPin(c: Context): Boolean =
-        !c.getSharedPreferences(PREFS, 0).getString(KEY, null).isNullOrBlank()
+        !runCatching { c.getSharedPreferences(PREFS, 0).getString(KEY, null) }.getOrNull().isNullOrBlank()
 
     fun setPin(c: Context, pin: String) {
         val clean = pin.trim()
@@ -18,7 +18,7 @@ object AppLockPinStore {
     }
 
     fun verifyPin(c: Context, candidate: String): Boolean {
-        val saved = c.getSharedPreferences(PREFS, 0).getString(KEY, null) ?: return false
+        val saved = runCatching { c.getSharedPreferences(PREFS, 0).getString(KEY, null) }.getOrNull() ?: return false
         return verifyPinHash(saved, candidate)
     }
 

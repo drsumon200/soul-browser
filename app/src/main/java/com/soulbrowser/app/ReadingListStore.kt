@@ -7,12 +7,16 @@ object ReadingListStore {
     private const val PREFS = "soul_reading_list"
     private const val KEY = "items"
     fun load(context: Context): List<ReadingListItem> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return emptyList()
         return runCatching {
+            val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+                ?: return@runCatching emptyList()
             val arr = JSONArray(raw)
-            (0 until arr.length()).map { i ->
-                val o = arr.getJSONObject(i)
-                ReadingListItem(o.getString("url"), o.getString("title"), o.optBoolean("read", false), o.optLong("at", 0L))
+            (0 until arr.length()).mapNotNull { i ->
+                runCatching {
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val url = o.optString("url").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    ReadingListItem(url, o.optString("title", url), o.optBoolean("read", false), o.optLong("at", 0L))
+                }.getOrNull()
             }
         }.getOrDefault(emptyList())
     }

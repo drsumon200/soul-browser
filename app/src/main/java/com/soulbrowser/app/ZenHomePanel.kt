@@ -9,7 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -99,7 +99,7 @@ internal fun ZenHomePanel(
 
     Box(modifier = modifier.fillMaxSize()) {
         AsyncImage(
-            model = coverImageUri ?: DEFAULT_HOME_COVER_URL,
+            model = coverImageUri?.takeIf { it.isNotBlank() } ?: DEFAULT_HOME_COVER_URL,
             contentDescription = "Home screen cover photo",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -287,7 +287,7 @@ internal fun ZenHomePanel(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 userScrollEnabled = false
             ) {
-                items(shownDials, key = { it.url }) { item ->
+                itemsIndexed(shownDials, key = { index, item -> "${index}_${item.url}" }) { _, item ->
                     Column(
                         Modifier
                             .clip(RoundedCornerShape(18.dp))

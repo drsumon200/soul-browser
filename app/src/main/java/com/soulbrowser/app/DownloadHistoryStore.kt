@@ -10,13 +10,18 @@ object DownloadHistoryStore {
     private const val PREFS = "soul_downloads_history"
     private const val KEY = "records"
     fun load(context: Context): List<DownloadRecord> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return emptyList()
         return runCatching {
+            val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+                ?: return@runCatching emptyList()
             val arr = JSONArray(raw)
-            (0 until arr.length()).map { i ->
-                val o = arr.getJSONObject(i)
-                DownloadRecord(o.getString("id"), o.getString("name"), o.getString("uri"),
-                    o.optString("mime", "*/*"), o.optLong("size", 0L), o.optLong("at", 0L))
+            (0 until arr.length()).mapNotNull { i ->
+                runCatching {
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val name = o.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val uri = o.optString("uri").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    DownloadRecord(id, name, uri, o.optString("mime", "*/*"), o.optLong("size", 0L), o.optLong("at", 0L))
+                }.getOrNull()
             }
         }.getOrDefault(emptyList())
     }

@@ -16,14 +16,16 @@ object HistoryStore {
     private const val MAX_ENTRIES = 500
 
     fun load(context: Context): List<HistoryEntry> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_ITEMS, null) ?: return emptyList()
         return runCatching {
+            val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_ITEMS, null) ?: return@runCatching emptyList()
             val array = JSONArray(raw)
-            (0 until array.length()).map { index ->
-                val item = array.getJSONObject(index)
-                val url = item.getString("url")
-                HistoryEntry(url, item.optString("title", url), item.optLong("visitedAt", 0L))
+            (0 until array.length()).mapNotNull { index ->
+                runCatching {
+                    val item = array.optJSONObject(index) ?: return@mapNotNull null
+                    val url = item.optString("url").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    HistoryEntry(url, item.optString("title", url), item.optLong("visitedAt", 0L))
+                }.getOrNull()
             }
         }.getOrDefault(emptyList())
     }

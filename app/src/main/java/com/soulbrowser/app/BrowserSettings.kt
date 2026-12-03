@@ -106,50 +106,77 @@ object BrowserSettingsStore {
     private fun normalizeBottomBarOrder(order: String?): String =
         order?.trim()?.takeIf { it.isNotBlank() } ?: DEFAULT_BOTTOM_BAR_ORDER
 
+    private fun safeGetString(prefs: android.content.SharedPreferences, key: String, default: String?): String? =
+        runCatching { prefs.getString(key, default) }.getOrDefault(default)
+
+    private fun safeGetBoolean(prefs: android.content.SharedPreferences, key: String, default: Boolean): Boolean =
+        runCatching { prefs.getBoolean(key, default) }.getOrElse {
+            runCatching {
+                when (val raw = prefs.all[key]) {
+                    is Boolean -> raw
+                    is String -> raw.toBooleanStrictOrNull() ?: default
+                    is Number -> raw.toInt() != 0
+                    else -> default
+                }
+            }.getOrDefault(default)
+        }
+
+    private fun safeGetInt(prefs: android.content.SharedPreferences, key: String, default: Int): Int =
+        runCatching { prefs.getInt(key, default) }.getOrElse {
+            runCatching {
+                when (val raw = prefs.all[key]) {
+                    is Number -> raw.toInt()
+                    is String -> raw.toIntOrNull() ?: default
+                    else -> default
+                }
+            }.getOrDefault(default)
+        }
+
     fun load(context: Context): BrowserSettings {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val uaName = prefs.getString(KEY_UA_PROFILE, null)
+        val prefs = runCatching { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }.getOrNull()
+            ?: return BrowserSettings()
+        val uaName = safeGetString(prefs, KEY_UA_PROFILE, null)
         val uaProfile = UserAgentProfile.entries.firstOrNull { it.name == uaName }
             ?: UserAgentProfile.DEFAULT_MOBILE
-        val dohName = prefs.getString(KEY_DOH, null)
+        val dohName = safeGetString(prefs, KEY_DOH, null)
         val dohProvider = if (dohName != null) {
             DohProvider.fromName(dohName)
         } else {
             DohStore.load(context)
         }
         return BrowserSettings(
-            searchEngine = SearchEngine.fromName(prefs.getString(KEY_ENGINE, null)),
-            compactMode = prefs.getBoolean(KEY_COMPACT, false),
-            desktopModeDefault = prefs.getBoolean(KEY_DESKTOP, false),
-            blockAudibleAutoplay = prefs.getBoolean(KEY_AUTOPLAY, true),
-            trackingProtection = prefs.getBoolean(KEY_TRACKING, true),
-            reachabilityEnabled = prefs.getBoolean(KEY_REACHABILITY, false),
-            edgeGesturesEnabled = prefs.getBoolean(KEY_EDGE_GESTURES, false),
+            searchEngine = SearchEngine.fromName(safeGetString(prefs, KEY_ENGINE, null)),
+            compactMode = safeGetBoolean(prefs, KEY_COMPACT, false),
+            desktopModeDefault = safeGetBoolean(prefs, KEY_DESKTOP, false),
+            blockAudibleAutoplay = safeGetBoolean(prefs, KEY_AUTOPLAY, true),
+            trackingProtection = safeGetBoolean(prefs, KEY_TRACKING, true),
+            reachabilityEnabled = safeGetBoolean(prefs, KEY_REACHABILITY, false),
+            edgeGesturesEnabled = safeGetBoolean(prefs, KEY_EDGE_GESTURES, false),
             dohProvider = dohProvider,
-            isDarkMode = prefs.getBoolean(KEY_DARK_MODE, false),
-            homeCoverUri = prefs.getString(KEY_HOME_COVER_URI, null),
-            volumeKeyScroll = prefs.getBoolean(KEY_VOL_SCROLL, false),
+            isDarkMode = safeGetBoolean(prefs, KEY_DARK_MODE, false),
+            homeCoverUri = safeGetString(prefs, KEY_HOME_COVER_URI, null),
+            volumeKeyScroll = safeGetBoolean(prefs, KEY_VOL_SCROLL, false),
             userAgentProfile = uaProfile,
-            textSizePercent = prefs.getInt(KEY_TEXT_ZOOM, 100).coerceIn(75, 175),
-            bottomToolbar = prefs.getBoolean(KEY_BOTTOM_TOOLBAR, false),
-            httpsOnlyMode = prefs.getBoolean(KEY_HTTPS_ONLY, false),
-            backgroundPlayEnabled = prefs.getBoolean(KEY_BG_PLAY, true),
-            forceDarkWebContent = prefs.getBoolean(KEY_FORCE_DARK_WEB, false),
-            searchSuggestionsEnabled = prefs.getBoolean(KEY_SEARCH_SUGGESTIONS, true),
-            omniboxCalculatorEnabled = prefs.getBoolean(KEY_OMNIBOX_CALC, true),
-            hapticFeedbackEnabled = prefs.getBoolean(KEY_HAPTICS, true),
-            swipeToolbarToSwitchTabs = prefs.getBoolean(KEY_SWIPE_TAB_SWITCH, true),
-            referrerSanitizationEnabled = prefs.getBoolean(KEY_REFERRER_SANITIZE, true),
-            phishingGuardEnabled = prefs.getBoolean(KEY_PHISHING_GUARD, true),
-            autoClearPrivateClipboard = prefs.getBoolean(KEY_AUTO_CLEAR_CLIPBOARD, true),
-            autoWipePrivateOnExit = prefs.getBoolean(KEY_AUTO_WIPE_PRIVATE, true),
-            askBeforeDownload = prefs.getBoolean(KEY_ASK_BEFORE_DOWNLOAD, false),
-            autoArchiveTabsHours = normalizeArchiveHours(prefs.getInt(KEY_AUTO_ARCHIVE_HOURS, 0)),
-            historyRetentionDays = normalizeRetentionDays(prefs.getInt(KEY_HISTORY_RETENTION_DAYS, 0)),
-            startupMode = normalizeStartupMode(prefs.getString(KEY_STARTUP_MODE, "resume")),
-            readerFontSp = prefs.getInt(KEY_READER_FONT_SP, 18).coerceIn(13, 26),
-            readerThemeName = normalizeReaderTheme(prefs.getString(KEY_READER_THEME_NAME, "MATCH_APP")),
-            bottomBarOrder = normalizeBottomBarOrder(prefs.getString(KEY_BOTTOM_BAR_ORDER, DEFAULT_BOTTOM_BAR_ORDER))
+            textSizePercent = safeGetInt(prefs, KEY_TEXT_ZOOM, 100).coerceIn(75, 175),
+            bottomToolbar = safeGetBoolean(prefs, KEY_BOTTOM_TOOLBAR, false),
+            httpsOnlyMode = safeGetBoolean(prefs, KEY_HTTPS_ONLY, false),
+            backgroundPlayEnabled = safeGetBoolean(prefs, KEY_BG_PLAY, true),
+            forceDarkWebContent = safeGetBoolean(prefs, KEY_FORCE_DARK_WEB, false),
+            searchSuggestionsEnabled = safeGetBoolean(prefs, KEY_SEARCH_SUGGESTIONS, true),
+            omniboxCalculatorEnabled = safeGetBoolean(prefs, KEY_OMNIBOX_CALC, true),
+            hapticFeedbackEnabled = safeGetBoolean(prefs, KEY_HAPTICS, true),
+            swipeToolbarToSwitchTabs = safeGetBoolean(prefs, KEY_SWIPE_TAB_SWITCH, true),
+            referrerSanitizationEnabled = safeGetBoolean(prefs, KEY_REFERRER_SANITIZE, true),
+            phishingGuardEnabled = safeGetBoolean(prefs, KEY_PHISHING_GUARD, true),
+            autoClearPrivateClipboard = safeGetBoolean(prefs, KEY_AUTO_CLEAR_CLIPBOARD, true),
+            autoWipePrivateOnExit = safeGetBoolean(prefs, KEY_AUTO_WIPE_PRIVATE, true),
+            askBeforeDownload = safeGetBoolean(prefs, KEY_ASK_BEFORE_DOWNLOAD, false),
+            autoArchiveTabsHours = normalizeArchiveHours(safeGetInt(prefs, KEY_AUTO_ARCHIVE_HOURS, 0)),
+            historyRetentionDays = normalizeRetentionDays(safeGetInt(prefs, KEY_HISTORY_RETENTION_DAYS, 0)),
+            startupMode = normalizeStartupMode(safeGetString(prefs, KEY_STARTUP_MODE, "resume")),
+            readerFontSp = safeGetInt(prefs, KEY_READER_FONT_SP, 18).coerceIn(13, 26),
+            readerThemeName = normalizeReaderTheme(safeGetString(prefs, KEY_READER_THEME_NAME, "MATCH_APP")),
+            bottomBarOrder = normalizeBottomBarOrder(safeGetString(prefs, KEY_BOTTOM_BAR_ORDER, DEFAULT_BOTTOM_BAR_ORDER))
         )
     }
 

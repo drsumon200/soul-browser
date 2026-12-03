@@ -15,9 +15,9 @@ object CustomSearchEngineStore {
     private const val KEY = "items"
 
     fun load(context: Context): List<CustomSearchEngine> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY, null) ?: return emptyList()
         return runCatching {
+            val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY, null) ?: return@runCatching emptyList()
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { index ->
                 val item = array.optJSONObject(index) ?: return@mapNotNull null

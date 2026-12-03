@@ -59,17 +59,19 @@ object WebExtensionManager {
             onReady?.invoke(ext)
             return
         }
-        runtime.webExtensionController.ensureBuiltIn(EXT_URI, EXT_ID).accept(
-            { extension ->
-                if (extension != null) {
-                    installed = extension
-                    attachExtensionDelegate(extension)
-                    flushPendingSessions(extension)
-                    onReady?.invoke(extension)
-                }
-            },
-            { }
-        )
+        runCatching {
+            runtime.webExtensionController.ensureBuiltIn(EXT_URI, EXT_ID).accept(
+                { extension ->
+                    if (extension != null) {
+                        installed = extension
+                        attachExtensionDelegate(extension)
+                        flushPendingSessions(extension)
+                        onReady?.invoke(extension)
+                    }
+                },
+                { }
+            )
+        }
     }
 
     fun isDarkModeEnabled(): Boolean = darkModeEnabled

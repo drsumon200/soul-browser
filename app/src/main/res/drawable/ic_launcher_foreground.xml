@@ -87,21 +87,9 @@
     <path
         android:pathData="M78.82,49.62 C79.74,54.86 78.98,60.26 76.65,65.05"
         android:fillColor="#00000000"
+        android:strokeColor="#B35EEAD4"
         android:strokeWidth="1.65"
-        android:strokeLineCap="round">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="76"
-                android:startY="46"
-                android:endX="76"
-                android:endY="68">
-                <item android:offset="0.0" android:color="#30C084FC" />
-                <item android:offset="0.5" android:color="#CC5EEAD4" />
-                <item android:offset="1.0" android:color="#336366F1" />
-            </gradient>
-        </aapt:attr>
-    </path>
+        android:strokeLineCap="round" />
 
     <!-- Central Ether Compass & Horizon Spear -->
     <path android:pathData="M54.5,45.2 C56.13,51.45 60.42,52.77 74.9,54 C60.42,55.23 56.13,56.55 54.5,62.8 C53.6,56.55 51.22,55.23 43.2,54 C51.22,52.77 53.6,51.45 54.5,45.2 Z">

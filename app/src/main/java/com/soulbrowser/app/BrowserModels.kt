@@ -78,18 +78,22 @@ object SoulStore {
         listOf(BrowserWorkspace(id = "general", name = "General", containerId = defaultContainerId))
 
     fun loadContainers(context: Context): List<BrowserContainer> {
-        val raw = context.getSharedPreferences(PREFS, 0).getString(CONTAINERS, null)
-            ?: return defaultContainers()
         return runCatching {
+            val raw = context.getSharedPreferences(PREFS, 0).getString(CONTAINERS, null)
+                ?: return@runCatching defaultContainers()
             val array = JSONArray(raw)
-            (0 until array.length()).map { i ->
-                val o = array.getJSONObject(i)
-                BrowserContainer(
-                    id = o.getString("id"),
-                    name = o.getString("name"),
-                    color = o.getLong("color"),
-                    isPrivate = o.optBoolean("private", false)
-                )
+            (0 until array.length()).mapNotNull { i ->
+                runCatching {
+                    val o = array.optJSONObject(i) ?: return@mapNotNull null
+                    val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val name = o.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    BrowserContainer(
+                        id = id,
+                        name = name,
+                        color = o.optLong("color", 0xFF9BA8FF),
+                        isPrivate = o.optBoolean("private", false)
+                    )
+                }.getOrNull()
             }.ifEmpty { defaultContainers() }
         }.getOrDefault(defaultContainers())
     }
@@ -109,17 +113,22 @@ object SoulStore {
     }
 
     fun loadWorkspaces(context: Context, defaultContainerId: String): List<BrowserWorkspace> {
-        val raw = context.getSharedPreferences(PREFS, 0).getString(WORKSPACES, null)
-            ?: return defaultWorkspaces(defaultContainerId)
         return runCatching {
+            val raw = context.getSharedPreferences(PREFS, 0).getString(WORKSPACES, null)
+                ?: return@runCatching defaultWorkspaces(defaultContainerId)
             val array = JSONArray(raw)
-            (0 until array.length()).map { i ->
-                val o = array.getJSONObject(i)
-                BrowserWorkspace(
-                    id = o.getString("id"),
-                    name = o.getString("name"),
-                    containerId = o.getString("containerId")
-                )
+            (0 until array.length()).mapNotNull { i ->
+                runCatching {
+                    val o = array.optJSONObject(i) ?: return@mapNotNull null
+                    val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val name = o.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val containerId = o.optString("containerId").takeIf { it.isNotBlank() } ?: defaultContainerId
+                    BrowserWorkspace(
+                        id = id,
+                        name = name,
+                        containerId = containerId
+                    )
+                }.getOrNull()
             }.ifEmpty { defaultWorkspaces(defaultContainerId) }
         }.getOrDefault(defaultWorkspaces(defaultContainerId))
     }
@@ -138,19 +147,24 @@ object SoulStore {
     }
 
     fun loadTabs(context: Context): List<SavedTab> {
-        val raw = context.getSharedPreferences(PREFS, 0).getString(TABS, null)
-            ?: return emptyList()
         return runCatching {
+            val raw = context.getSharedPreferences(PREFS, 0).getString(TABS, null)
+                ?: return@runCatching emptyList()
             val array = JSONArray(raw)
-            (0 until array.length()).map { i ->
-                val o = array.getJSONObject(i)
-                SavedTab(
-                    id = o.getString("id"),
-                    title = o.optString("title", "New Tab"),
-                    url = o.optString("url", "about:blank"),
-                    workspaceId = o.getString("workspaceId"),
-                    containerId = o.getString("containerId")
-                )
+            (0 until array.length()).mapNotNull { i ->
+                runCatching {
+                    val o = array.optJSONObject(i) ?: return@mapNotNull null
+                    val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val workspaceId = o.optString("workspaceId").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val containerId = o.optString("containerId").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    SavedTab(
+                        id = id,
+                        title = o.optString("title", "New Tab"),
+                        url = o.optString("url", "about:blank"),
+                        workspaceId = workspaceId,
+                        containerId = containerId
+                    )
+                }.getOrNull()
             }
         }.getOrDefault(emptyList())
     }
@@ -171,14 +185,16 @@ object SoulStore {
     }
 
     fun loadBookmarks(context: Context): List<BrowserBookmark> {
-        val raw = context.getSharedPreferences(PREFS, 0).getString(BOOKMARKS, null)
-            ?: return emptyList()
         return runCatching {
+            val raw = context.getSharedPreferences(PREFS, 0).getString(BOOKMARKS, null)
+                ?: return@runCatching emptyList()
             val array = JSONArray(raw)
-            (0 until array.length()).map { i ->
-                val o = array.getJSONObject(i)
-                val url = o.getString("url")
-                BrowserBookmark(url = url, title = o.optString("title", url))
+            (0 until array.length()).mapNotNull { i ->
+                runCatching {
+                    val o = array.optJSONObject(i) ?: return@mapNotNull null
+                    val url = o.optString("url").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    BrowserBookmark(url = url, title = o.optString("title", url))
+                }.getOrNull()
             }
         }.getOrDefault(emptyList())
     }
@@ -196,16 +212,17 @@ object SoulStore {
     }
 
     fun loadSpeedDials(context: Context): List<SpeedDialItem> {
-        val raw = context.getSharedPreferences(PREFS, 0).getString(SPEED_DIALS, null)
-            ?: return defaultSpeedDials()
         return runCatching {
+            val raw = context.getSharedPreferences(PREFS, 0).getString(SPEED_DIALS, null)
+                ?: return@runCatching defaultSpeedDials()
             val array = JSONArray(raw)
-            (0 until array.length()).map { i ->
-                val o = array.getJSONObject(i)
-                SpeedDialItem(
-                    title = o.getString("title"),
-                    url = o.getString("url")
-                )
+            (0 until array.length()).mapNotNull { i ->
+                runCatching {
+                    val o = array.optJSONObject(i) ?: return@mapNotNull null
+                    val title = o.optString("title").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val url = o.optString("url").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    SpeedDialItem(title = title, url = url)
+                }.getOrNull()
             }.ifEmpty { defaultSpeedDials() }
         }.getOrDefault(defaultSpeedDials())
     }

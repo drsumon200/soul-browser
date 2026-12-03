@@ -10,6 +10,7 @@ import android.app.AlertDialog as NativeAlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.view.KeyEvent
 import android.widget.EditText
 import android.widget.Toast
@@ -59,6 +60,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -118,15 +120,72 @@ class MainActivity : ComponentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
         }
         incomingUrlState.value = extractIntentUrl(intent)
-        val runtime = (application as SoulApplication).requireRuntime()
-        setContent {
-            SoulApp(
-                runtime = runtime,
-                incomingUrl = incomingUrlState.value,
-                onIncomingUrlConsumed = { incomingUrlState.value = null },
-                onRegisterKeyCallbacks = { keyCallbacks = it },
-                onRegisterVolumeProvider = { volumeKeyScrollProvider = it }
+        val app = application as? SoulApplication
+        val runtimeResult = runCatching {
+            app?.requireRuntime() ?: GeckoRuntimeProvider.get(this)
+        }
+        val runtime = runtimeResult.getOrNull()
+        val startupFailure = runtimeResult.exceptionOrNull() ?: app?.runtimeInitError
+        val initialCrashLog = if (runtime == null) {
+            startupFailure?.let { "GeckoRuntime startup failed:\n${Log.getStackTraceString(it)}" }
+                ?: SoulApplication.loadCrashLog(this)
+                ?: "Browser engine failed to initialize on startup."
+        } else {
+            SoulApplication.loadCrashLog(this)
+        }
+        if (runtime == null && startupFailure != null) {
+            SoulApplication.saveCrashLog(
+                this,
+                "GeckoRuntime startup failed:\n${Log.getStackTraceString(startupFailure)}",
+                synchronous = true
             )
+        }
+
+        setContent {
+            var pendingCrashLog by remember { mutableStateOf(initialCrashLog) }
+            if (runtime == null) {
+                CrashDiagnosticScreen(
+                    title = "Startup error detected",
+                    subtitle = "Ether Browser could not initialize its web engine. Copy the diagnostic log below before dismissing.",
+                    crashLog = pendingCrashLog ?: "Unknown startup error.",
+                    onCopyLog = {
+                        BrowserActions.copyToClipboard(
+                            this@MainActivity,
+                            pendingCrashLog ?: "Unknown startup error.",
+                            label = "Crash Log"
+                        )
+                    },
+                    onDismiss = {
+                        SoulApplication.clearCrashLog(this@MainActivity)
+                        finish()
+                    }
+                )
+            } else if (pendingCrashLog != null) {
+                CrashDiagnosticScreen(
+                    title = "Previous crash detected",
+                    subtitle = "Ether Browser closed unexpectedly on the last launch. Copy the stacktrace below for debugging or dismiss to continue.",
+                    crashLog = pendingCrashLog.orEmpty(),
+                    onCopyLog = {
+                        BrowserActions.copyToClipboard(
+                            this@MainActivity,
+                            pendingCrashLog.orEmpty(),
+                            label = "Crash Log"
+                        )
+                    },
+                    onDismiss = {
+                        SoulApplication.clearCrashLog(this@MainActivity)
+                        pendingCrashLog = null
+                    }
+                )
+            } else {
+                SoulApp(
+                    runtime = runtime,
+                    incomingUrl = incomingUrlState.value,
+                    onIncomingUrlConsumed = { incomingUrlState.value = null },
+                    onRegisterKeyCallbacks = { keyCallbacks = it },
+                    onRegisterVolumeProvider = { volumeKeyScrollProvider = it }
+                )
+            }
         }
     }
 
@@ -150,6 +209,103 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == Intent.ACTION_VIEW) {
             intent.dataString?.takeIf(::isHttpUrl)
         } else null
+}
+
+@Composable
+private fun CrashDiagnosticScreen(
+    title: String,
+    subtitle: String,
+    crashLog: String,
+    onCopyLog: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            background = Color(0xFF140D26),
+            surface = Color(0xFF1F1538),
+            primary = Color(0xFFA855F7),
+            onBackground = Color(0xFFF1F5F9),
+            onSurface = Color(0xFFF1F5F9)
+        )
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color(0xFF140D26)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = Color(0xFFFBBF24),
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Text(
+                        text = title,
+                        color = Color(0xFFF1F5F9),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Text(
+                    text = subtitle,
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 13.5.sp
+                )
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    color = Color(0xFF0E081C),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color(0xFF3B2A66))
+                ) {
+                    Text(
+                        text = crashLog.ifBlank { "No stacktrace recorded." },
+                        color = Color(0xFFE2E8F0),
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, Color(0xFF3B2A66))
+                    ) {
+                        Text("Dismiss", color = Color(0xFFCBD5E1))
+                    }
+                    Button(
+                        onClick = onCopyLog,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFA855F7))
+                    ) {
+                        Text("Copy crash log", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun sanitizeMimeTypes(raw: Array<String>?): Array<String> {
@@ -245,7 +401,11 @@ private fun SoulApp(
     var settings by remember { mutableStateOf(BrowserSettingsStore.load(context)) }
     val currentSettings by rememberUpdatedState(settings)
     var forceDarkOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
-    SoulColors.isDark = settings.isDarkMode
+    SideEffect {
+        if (SoulColors.isDark != settings.isDarkMode) {
+            SoulColors.isDark = settings.isDarkMode
+        }
+    }
     LaunchedEffect(settings.isDarkMode) {
         BrowserActions.applySystemBarTheme(activity, settings.isDarkMode)
     }
@@ -276,12 +436,14 @@ private fun SoulApp(
     var isInstallingExtension by remember { mutableStateOf(false) }
 
     fun refreshInstalledExtensions() {
-        runtime.webExtensionController.list().accept(
-            { list -> installedExtensions = list ?: emptyList() },
-            { error ->
-                Toast.makeText(context, "Could not load extensions: ${error?.message ?: "unknown error"}", Toast.LENGTH_SHORT).show()
-            }
-        )
+        runCatching {
+            runtime.webExtensionController.list().accept(
+                { list -> installedExtensions = list ?: emptyList() },
+                { error ->
+                    Toast.makeText(context, "Could not load extensions: ${error?.message ?: "unknown error"}", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
     }
 
     fun installExtensionFromUrl(addonUrl: String, successLabel: String = "Extension installed") {
@@ -1489,8 +1651,10 @@ private fun SoulApp(
                     } == true
                     val activeIsOnWebPage = active?.url?.let { it != "about:blank" } == true
                     if (currentSettings.backgroundPlayEnabled && activeSession != null && !activeIsPrivate && activeIsOnWebPage) {
-                        activeSession.setActive(true)
-                        currentActiveGeckoView?.releaseSession()
+                        runCatching {
+                            activeSession.setActive(true)
+                            currentActiveGeckoView?.releaseSession()
+                        }
                     }
                 }
                 androidx.lifecycle.Lifecycle.Event.ON_START,
@@ -1500,10 +1664,12 @@ private fun SoulApp(
                     val activeSession = currentActiveTab?.session
                     val gv = currentActiveGeckoView
                     if (gv != null && activeSession != null && activeSession.isOpen) {
-                        if (gv.session !== activeSession) {
-                            gv.setSession(activeSession)
+                        runCatching {
+                            if (gv.session !== activeSession) {
+                                gv.setSession(activeSession)
+                            }
+                            activeSession.setActive(true)
                         }
-                        activeSession.setActive(true)
                     }
                 }
                 else -> {}
@@ -1598,8 +1764,10 @@ private fun SoulApp(
             val session = tab.session
             if (session != null && session.isOpen) {
                 val isVisible = tab.id == visibleId
-                session.setActive(isVisible || (settings.backgroundPlayEnabled && tab.url != "about:blank"))
-                session.setFocused(isVisible)
+                runCatching {
+                    session.setActive(isVisible || (settings.backgroundPlayEnabled && tab.url != "about:blank"))
+                    session.setFocused(isVisible)
+                }
             }
         }
     }
@@ -1615,7 +1783,9 @@ private fun SoulApp(
 
     LaunchedEffect(Unit) {
         if (settings.historyRetentionDays > 0) {
-            history = HistoryCleanupPolicy.purgeOlderThanDays(context, settings.historyRetentionDays)
+            runCatching {
+                history = HistoryCleanupPolicy.purgeOlderThanDays(context, settings.historyRetentionDays)
+            }
         }
         val launchedWithExternalUrl = !incomingUrl.isNullOrBlank()
         restoreSavedTabs()

@@ -15,17 +15,21 @@ object PermissionAuditStore {
     private const val KEY = "records"
 
     fun load(context: Context): List<PermissionAuditRecord> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-            ?: return emptyList()
         return runCatching {
+            val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+                ?: return@runCatching emptyList()
             val arr = JSONArray(raw)
-            (0 until arr.length()).map { i ->
-                val obj = arr.getJSONObject(i)
-                PermissionAuditRecord(
-                    host = obj.getString("host"),
-                    permissionName = obj.getString("perm"),
-                    allowed = obj.getBoolean("allowed")
-                )
+            (0 until arr.length()).mapNotNull { i ->
+                runCatching {
+                    val obj = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val host = obj.optString("host").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val perm = obj.optString("perm").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    PermissionAuditRecord(
+                        host = host,
+                        permissionName = perm,
+                        allowed = obj.optBoolean("allowed", false)
+                    )
+                }.getOrNull()
             }
         }.getOrDefault(emptyList())
     }
