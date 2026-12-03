@@ -24,7 +24,7 @@ data class BrowserSettings(
     val reachabilityEnabled: Boolean = false,
     val edgeGesturesEnabled: Boolean = false,
     val dohProvider: DohProvider = DohProvider.SYSTEM,
-    val isDarkMode: Boolean = true,
+    val isDarkMode: Boolean = false,
     val homeCoverUri: String? = null,
     val volumeKeyScroll: Boolean = false,
     val userAgentProfile: UserAgentProfile = UserAgentProfile.DEFAULT_MOBILE,
@@ -46,7 +46,8 @@ data class BrowserSettings(
     val historyRetentionDays: Int = 0,
     val startupMode: String = "resume",
     val readerFontSp: Int = 18,
-    val readerThemeName: String = "MATCH_APP"
+    val readerThemeName: String = "MATCH_APP",
+    val bottomBarOrder: String = "sidebar,back,forward,containers,workspaces,new_tab"
 )
 
 object BrowserSettingsStore {
@@ -82,6 +83,8 @@ object BrowserSettingsStore {
     private const val KEY_STARTUP_MODE = "startup_mode"
     private const val KEY_READER_FONT_SP = "reader_font_sp"
     private const val KEY_READER_THEME_NAME = "reader_theme_name"
+    private const val KEY_BOTTOM_BAR_ORDER = "bottom_bar_order"
+    private const val DEFAULT_BOTTOM_BAR_ORDER = "sidebar,back,forward,containers,workspaces,new_tab"
 
     private val validArchiveHours = setOf(0, 12, 24, 72, 168)
     private val validRetentionDays = setOf(0, 7, 30, 90)
@@ -99,6 +102,9 @@ object BrowserSettingsStore {
 
     private fun normalizeReaderTheme(theme: String?): String =
         if (theme in validReaderThemes) theme!! else "MATCH_APP"
+
+    private fun normalizeBottomBarOrder(order: String?): String =
+        order?.trim()?.takeIf { it.isNotBlank() } ?: DEFAULT_BOTTOM_BAR_ORDER
 
     fun load(context: Context): BrowserSettings {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -120,7 +126,7 @@ object BrowserSettingsStore {
             reachabilityEnabled = prefs.getBoolean(KEY_REACHABILITY, false),
             edgeGesturesEnabled = prefs.getBoolean(KEY_EDGE_GESTURES, false),
             dohProvider = dohProvider,
-            isDarkMode = prefs.getBoolean(KEY_DARK_MODE, true),
+            isDarkMode = prefs.getBoolean(KEY_DARK_MODE, false),
             homeCoverUri = prefs.getString(KEY_HOME_COVER_URI, null),
             volumeKeyScroll = prefs.getBoolean(KEY_VOL_SCROLL, false),
             userAgentProfile = uaProfile,
@@ -142,7 +148,8 @@ object BrowserSettingsStore {
             historyRetentionDays = normalizeRetentionDays(prefs.getInt(KEY_HISTORY_RETENTION_DAYS, 0)),
             startupMode = normalizeStartupMode(prefs.getString(KEY_STARTUP_MODE, "resume")),
             readerFontSp = prefs.getInt(KEY_READER_FONT_SP, 18).coerceIn(13, 26),
-            readerThemeName = normalizeReaderTheme(prefs.getString(KEY_READER_THEME_NAME, "MATCH_APP"))
+            readerThemeName = normalizeReaderTheme(prefs.getString(KEY_READER_THEME_NAME, "MATCH_APP")),
+            bottomBarOrder = normalizeBottomBarOrder(prefs.getString(KEY_BOTTOM_BAR_ORDER, DEFAULT_BOTTOM_BAR_ORDER))
         )
     }
 
@@ -180,6 +187,7 @@ object BrowserSettingsStore {
             .putString(KEY_STARTUP_MODE, normalizeStartupMode(settings.startupMode))
             .putInt(KEY_READER_FONT_SP, settings.readerFontSp.coerceIn(13, 26))
             .putString(KEY_READER_THEME_NAME, normalizeReaderTheme(settings.readerThemeName))
+            .putString(KEY_BOTTOM_BAR_ORDER, normalizeBottomBarOrder(settings.bottomBarOrder))
             .apply()
     }
 }

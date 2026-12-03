@@ -54,11 +54,16 @@ fun VisualTabGridSheet(
         tabs.filter { it.containerId in privateContainerIds }
     }
     val displayedTabs = if (showPrivate) privateTabs else normalTabs
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SoulColors.Ink) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = SoulColors.Ink
+    ) {
         Column(
             Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(horizontal = 14.dp)
                 .padding(bottom = 24.dp)
         ) {
@@ -193,7 +198,7 @@ fun VisualTabGridSheet(
             } else if (isGridView) {
                 LazyVerticalGrid(
                     GridCells.Fixed(2),
-                    Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                    Modifier.fillMaxWidth().weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -352,7 +357,7 @@ fun VisualTabGridSheet(
                 }
             } else {
                 LazyColumn(
-                    Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                    Modifier.fillMaxWidth().weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(displayedTabs, key = { it.id }) { tab ->

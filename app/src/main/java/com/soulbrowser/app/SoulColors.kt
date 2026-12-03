@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Color
 
 object SoulColors {
     // Live Compose-observable theme mode so switching themes recomposes all UI immediately
-    var isDark by mutableStateOf(true)
+    var isDark by mutableStateOf(false)
 
     // Dark Cosmic Purple Palette
     val DarkInk = Color(0xFF140D26)

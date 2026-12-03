@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ViewSidebar
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Workspaces
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -80,7 +82,8 @@ internal fun ZenHomePanel(
     onOpenMenu: () -> Unit,
     onOpenSidebar: () -> Unit = {},
     onOpenPrivacyShield: () -> Unit = {},
-    trackersBlocked: Int = 0
+    trackersBlocked: Int = 0,
+    isPrivateMode: Boolean = false
 ) {
     var query by remember { mutableStateOf("") }
     val activeWsIdx = workspaces.indexOfFirst { it.id == activeWorkspace.id }.coerceAtLeast(0)
@@ -153,18 +156,56 @@ internal fun ZenHomePanel(
             }
 
             Spacer(Modifier.height(44.dp))
+            if (isPrivateMode) {
+                Surface(
+                    color = Color(0xCC3B1228),
+                    shape = RoundedCornerShape(999.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, SoulColors.Rose.copy(alpha = 0.65f)),
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.VisibilityOff,
+                            contentDescription = "Private Space",
+                            tint = Color(0xFFFDA4AF),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Private Space · Protected Tab",
+                            color = Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             Text(
                 greeting,
                 color = Color.White,
-                fontSize = 39.sp,
-                fontFamily = FontFamily.Cursive,
-                fontWeight = FontWeight.Normal,
+                fontSize = 23.sp,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.5.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
+            Spacer(Modifier.height(4.dp))
             Text(
-                "Browse better. Live calmer.",
-                color = Color.White.copy(alpha = 0.82f),
-                fontSize = 14.sp,
+                "Ether Browser",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "A safe space with everything you need.",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
             Spacer(Modifier.height(7.dp))
@@ -178,32 +219,56 @@ internal fun ZenHomePanel(
             )
             Spacer(Modifier.height(24.dp))
 
+            val isDarkHome = SoulColors.isDark
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(30.dp))
-                    .background(Color(0xD9363A58))
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(30.dp))
+                    .background(if (isDarkHome) Color(0xD9363A58) else Color(0xF2FFFFFF))
+                    .border(
+                        1.dp,
+                        if (isDarkHome) Color.White.copy(alpha = 0.25f) else SoulColors.Border,
+                        RoundedCornerShape(30.dp)
+                    )
                     .padding(horizontal = 13.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Search, null, tint = Color(0xFF8AB4F8), modifier = Modifier.size(27.dp))
+                Icon(
+                    Icons.Default.Search,
+                    null,
+                    tint = if (isDarkHome) Color(0xFF8AB4F8) else SoulColors.Lavender,
+                    modifier = Modifier.size(27.dp)
+                )
                 Spacer(Modifier.width(10.dp))
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.weight(1f).padding(vertical = 13.dp),
                     singleLine = true,
-                    textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                    textStyle = TextStyle(
+                        color = if (isDarkHome) Color.White else SoulColors.Text,
+                        fontSize = 14.sp
+                    ),
+                    cursorBrush = SolidColor(if (isDarkHome) Color.White else SoulColors.Lavender),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSearch(query); query = "" }),
                     decorationBox = { inner ->
-                        if (query.isEmpty()) Text("Search or enter address...", color = Color.White.copy(alpha = 0.72f), fontSize = 14.sp)
+                        if (query.isEmpty()) {
+                            Text(
+                                "Search or enter address...",
+                                color = if (isDarkHome) Color.White.copy(alpha = 0.72f) else SoulColors.Muted,
+                                fontSize = 14.sp
+                            )
+                        }
                         inner()
                     }
                 )
                 IconButton(onClick = { onSearch(query); query = "" }) {
-                    Icon(Icons.Default.ArrowForward, "Search", tint = Color.White)
+                    Icon(
+                        Icons.Default.ArrowForward,
+                        "Search",
+                        tint = if (isDarkHome) Color.White else SoulColors.Lavender
+                    )
                 }
             }
 

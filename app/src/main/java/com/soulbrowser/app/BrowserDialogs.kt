@@ -38,7 +38,7 @@ private val PAGE_ZOOM_STEPS = listOf(75, 85, 90, 100, 110, 125, 150, 175)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserMoreMenuDialog(
-    isDarkMode: Boolean = true,
+    isDarkMode: Boolean = false,
     onToggleDarkMode: () -> Unit = {},
     isDesktopMode: Boolean,
     isCompactMode: Boolean,
