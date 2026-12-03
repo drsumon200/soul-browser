@@ -27,7 +27,7 @@
     },
     {
       "matches": ["<all_urls>"],
-      "js": ["cosmetic_block.js", "dark_mode.js"],
+      "js": ["cosmetic_block.js", "dark_mode.js", "page_zoom.js"],
       "run_at": "document_start"
     }
   ]

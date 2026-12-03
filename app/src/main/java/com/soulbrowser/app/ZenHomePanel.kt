@@ -209,9 +209,15 @@ internal fun ZenHomePanel(
 
             Spacer(Modifier.height(22.dp))
             val shownDials = speedDials.take(8)
+            val totalTiles = shownDials.size + 1
+            val maxGridHeight = when {
+                totalTiles > 8 -> 285.dp
+                totalTiles > 4 -> 190.dp
+                else -> 100.dp
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
-                modifier = Modifier.fillMaxWidth().heightIn(max = if (shownDials.size > 4) 190.dp else 100.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = maxGridHeight),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 userScrollEnabled = false

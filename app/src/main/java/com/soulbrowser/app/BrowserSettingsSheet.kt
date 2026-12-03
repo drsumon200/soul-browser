@@ -1426,6 +1426,13 @@ fun BrowserSettingsSheet(
 
                         SettingsSectionLabel("DNS OVER HTTPS (DOH)")
                         SettingsGroupCard {
+                            Text(
+                                "Saves your preferred DoH resolver profile. For system-level encrypted DNS today, enable Private DNS in Android Network Settings.",
+                                color = SoulColors.Muted,
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.5.sp,
+                                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)
+                            )
                             DohProvider.entries.forEachIndexed { idx, provider ->
                                 if (idx > 0) GroupDivider()
                                 SettingsRadioRow(

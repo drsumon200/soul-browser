@@ -63,6 +63,7 @@ fun BrowserMoreMenuDialog(
     onTextSizeChange: (Int) -> Unit = {},
     forceDarkWeb: Boolean = false,
     onToggleForceDarkWeb: () -> Unit = {},
+    isPrivatePage: Boolean = false,
     onOpenZenSidebar: () -> Unit = {},
     onNewTab: () -> Unit = {},
     onNewPrivateTab: () -> Unit = {},
@@ -314,9 +315,13 @@ fun BrowserMoreMenuDialog(
 
                     QuickMenuAction(
                         icon = if (isBookmarked) Icons.Default.Star else Icons.Default.StarBorder,
-                        label = if (isBookmarked) "Saved" else "Bookmark",
-                        enabled = true,
-                        tint = if (isBookmarked) SoulColors.Amber else DialogText,
+                        label = if (isPrivatePage) "Private" else if (isBookmarked) "Saved" else "Bookmark",
+                        enabled = !isPrivatePage,
+                        tint = when {
+                            isPrivatePage -> DialogMuted.copy(alpha = 0.35f)
+                            isBookmarked -> SoulColors.Amber
+                            else -> DialogText
+                        },
                         modifier = Modifier.weight(1f)
                     ) { onToggleBookmark(); onDismiss() }
 

@@ -158,6 +158,7 @@ internal fun ExtensionsManagerSheet(
 
             Spacer(Modifier.height(12.dp))
             var customAddonUrl by remember { mutableStateOf("") }
+            var customUrlError by remember { mutableStateOf<String?>(null) }
             Surface(
                 color = SoulColors.Panel2,
                 shape = RoundedCornerShape(16.dp),
@@ -168,25 +169,43 @@ internal fun ExtensionsManagerSheet(
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(
                         value = customAddonUrl,
-                        onValueChange = { customAddonUrl = it },
+                        onValueChange = {
+                            customAddonUrl = it
+                            customUrlError = null
+                        },
                         placeholder = { Text("https://addons.mozilla.org/.../addon.xpi", color = SoulColors.Muted, fontSize = 11.sp) },
+                        isError = customUrlError != null,
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = SoulColors.Text,
                             unfocusedTextColor = SoulColors.Text,
+                            errorTextColor = SoulColors.Text,
                             cursorColor = SoulColors.Lavender,
                             focusedBorderColor = SoulColors.Lavender,
-                            unfocusedBorderColor = SoulColors.Border
+                            unfocusedBorderColor = SoulColors.Border,
+                            errorBorderColor = SoulColors.Rose
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (customUrlError != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = customUrlError.orEmpty(),
+                            color = SoulColors.Rose,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     Button(
                         onClick = {
                             val trimmed = customAddonUrl.trim()
                             if (trimmed.isNotBlank() && isHttpUrl(trimmed)) {
+                                customUrlError = null
                                 onInstallCustomUrl(trimmed)
                                 customAddonUrl = ""
+                            } else {
+                                customUrlError = "Enter a valid http(s) URL to an .xpi add-on."
                             }
                         },
                         enabled = !isInstalling && customAddonUrl.isNotBlank(),

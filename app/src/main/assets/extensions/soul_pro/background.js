@@ -1,6 +1,6 @@
 (() => {
     const PORT_NAME = "soulNative";
-    let config = { darkMode: false, backgroundPlay: true };
+    let config = { darkMode: false, backgroundPlay: true, textZoomPercent: 100 };
     let port = null;
     let reconnectDelayMs = 400;
     let reconnectAttempts = 0;
@@ -24,10 +24,12 @@
         if (msg.action === "config_update") {
             if (typeof msg.darkMode === "boolean") config.darkMode = msg.darkMode;
             if (typeof msg.backgroundPlay === "boolean") config.backgroundPlay = msg.backgroundPlay;
+            if (typeof msg.textZoomPercent === "number") config.textZoomPercent = msg.textZoomPercent;
             pushToTabs({
                 type: "soul_config",
                 darkMode: config.darkMode,
                 backgroundPlay: config.backgroundPlay,
+                textZoomPercent: config.textZoomPercent,
                 resetOverride: true
             }, false);
         } else if (msg.action === "set_dark_mode") {
@@ -36,6 +38,8 @@
             const enabled = !!msg.enabled;
             config.backgroundPlay = enabled;
             pushToTabs({ type: "soul_background_play", enabled }, false);
+        } else if (msg.action === "set_text_zoom") {
+            pushToTabs({ type: "soul_text_zoom", percent: msg.percent }, true);
         }
     }
 
@@ -70,10 +74,19 @@
                 if (nativeCfg && typeof nativeCfg === "object") {
                     if (typeof nativeCfg.darkMode === "boolean") config.darkMode = nativeCfg.darkMode;
                     if (typeof nativeCfg.backgroundPlay === "boolean") config.backgroundPlay = nativeCfg.backgroundPlay;
+                    if (typeof nativeCfg.textZoomPercent === "number") config.textZoomPercent = nativeCfg.textZoomPercent;
                 }
-                return { darkMode: config.darkMode, backgroundPlay: config.backgroundPlay };
+                return {
+                    darkMode: config.darkMode,
+                    backgroundPlay: config.backgroundPlay,
+                    textZoomPercent: config.textZoomPercent
+                };
             })
-            .catch(() => ({ darkMode: config.darkMode, backgroundPlay: config.backgroundPlay }));
+            .catch(() => ({
+                darkMode: config.darkMode,
+                backgroundPlay: config.backgroundPlay,
+                textZoomPercent: config.textZoomPercent
+            }));
     });
 
     connectNativePort();

@@ -1018,6 +1018,9 @@ private fun SoulApp(
             openImmediately = true,
             backgroundPlayEnabled = settings.backgroundPlayEnabled
         )
+        if (tab.id == activeTabId) {
+            WebExtensionManager.setActiveSession(session)
+        }
         tabs = tabs.map { current ->
             if (current.id == tabId) {
                 current.copy(
@@ -1348,6 +1351,7 @@ private fun SoulApp(
         val trackingChanged = updated.trackingProtection != settings.trackingProtection
         val forceDarkChanged = updated.forceDarkWebContent != settings.forceDarkWebContent
         val bgPlayChanged = updated.backgroundPlayEnabled != settings.backgroundPlayEnabled
+        val zoomChanged = updated.textSizePercent != settings.textSizePercent
         val retentionChanged = updated.historyRetentionDays != settings.historyRetentionDays
 
         settings = updated
@@ -1370,19 +1374,23 @@ private fun SoulApp(
         }
         if (forceDarkChanged) {
             forceDarkOverrides = emptyMap()
+            BrowserSessionEnhancer.clearForceDarkOverrides()
             WebExtensionManager.setGlobalDarkMode(updated.forceDarkWebContent)
             if (!updated.forceDarkWebContent) {
                 tabs.forEach { tab ->
                     val session = tab.session ?: return@forEach
                     val host = tab.url.takeIf(::isHttpUrl)?.let(::extractDisplayHost).orEmpty()
                     if (host.isNotBlank() && PerSiteShieldStore.load(context, host).forceDarkMode) {
-                        WebExtensionManager.setDarkMode(session, true)
+                        BrowserSessionEnhancer.setSessionForceDarkOverride(session, true)
                     }
                 }
             }
         }
         if (bgPlayChanged) {
             WebExtensionManager.setBackgroundPlay(updated.backgroundPlayEnabled)
+        }
+        if (zoomChanged) {
+            WebExtensionManager.setGlobalTextZoom(updated.textSizePercent)
         }
         if (retentionChanged && updated.historyRetentionDays > 0) {
             history = HistoryCleanupPolicy.purgeOlderThanDays(context, updated.historyRetentionDays)
@@ -1490,8 +1498,10 @@ private fun SoulApp(
         }
     }
 
-    LaunchedEffect(incomingUrl) {
-        if (!incomingUrl.isNullOrBlank()) {
+    var initialTabsRestored by remember { mutableStateOf(false) }
+
+    LaunchedEffect(incomingUrl, initialTabsRestored) {
+        if (initialTabsRestored && !incomingUrl.isNullOrBlank()) {
             createTab(url = incomingUrl)
             onIncomingUrlConsumed()
         }
@@ -1540,7 +1550,11 @@ private fun SoulApp(
         if (visibleTab != null && visibleTab.session == null && visibleTab.url != "about:blank") {
             ensureSession(visibleTab.id)
         }
-        val visibleId = visibleTab?.id
+        val refreshedVisible = tabs.firstOrNull {
+            it.id == activeTabId && it.workspaceId == activeWorkspace.id
+        }
+        WebExtensionManager.setActiveSession(refreshedVisible?.session)
+        val visibleId = refreshedVisible?.id
         tabs.forEach { tab ->
             val session = tab.session
             if (session != null && session.isOpen) {
@@ -1577,9 +1591,10 @@ private fun SoulApp(
             } else {
                 createTab(url = "about:blank")
             }
-        } else if (tabs.isEmpty()) {
+        } else if (tabs.isEmpty() && !launchedWithExternalUrl) {
             createTab()
         }
+        initialTabsRestored = true
     }
 
     MaterialTheme(
@@ -2298,8 +2313,13 @@ private fun SoulApp(
                 title = activeTab.title.ifBlank { activeTab.url },
                 url = activeTab.url,
                 onCopy = {
-                    BrowserActions.copyToClipboard(context, activeTab.url)
-                    Toast.makeText(context, "URL copied", Toast.LENGTH_SHORT).show()
+                    if (isActivePrivate && settings.autoClearPrivateClipboard) {
+                        ClipboardAutoClear.copySensitive(context, coroutineScope, activeTab.url)
+                        Toast.makeText(context, "Copied (auto-clears in 60s)", Toast.LENGTH_SHORT).show()
+                    } else {
+                        BrowserActions.copyToClipboard(context, activeTab.url)
+                        Toast.makeText(context, "URL copied", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 onShare = {
                     BrowserActions.shareUrl(context, activeTab.url, activeTab.title)
@@ -2391,8 +2411,7 @@ private fun SoulApp(
                 textSizePercent = settings.textSizePercent,
                 onTextSizeChange = { newPercent ->
                     val updated = settings.copy(textSizePercent = newPercent.coerceIn(75, 175))
-                    settings = updated
-                    BrowserSettingsStore.save(context, updated)
+                    applySettingsUpdate(updated)
                 },
                 forceDarkWeb = activeForceDark,
                 onToggleForceDarkWeb = {
@@ -2404,9 +2423,10 @@ private fun SoulApp(
                             val existingPolicy = PerSiteShieldStore.load(context, activeHost)
                             PerSiteShieldStore.save(context, existingPolicy.copy(forceDarkMode = nextDark))
                         }
-                        WebExtensionManager.setDarkMode(tab.session, nextDark)
+                        BrowserSessionEnhancer.setSessionForceDarkOverride(tab.session, nextDark)
                     }
                 },
+                isPrivatePage = isActivePrivate,
                 onOpenZenSidebar = { showZenSidebar = true },
                 onNewTab = { createTab() },
                 onNewPrivateTab = { openPrivateTab() },
@@ -2675,7 +2695,18 @@ private fun SoulApp(
                         val name = Uri.parse(url).lastPathSegment
                             ?.replace(Regex("[^A-Za-z0-9._-]"), "_")
                             ?.takeIf { it.isNotBlank() } ?: "download"
-                        enqueueSystemDownload(context, url, name)
+                        if (settings.askBeforeDownload) {
+                            NativeAlertDialog.Builder(context)
+                                .setTitle("Download file?")
+                                .setMessage("Save $name to Downloads?")
+                                .setPositiveButton("Download") { _, _ ->
+                                    enqueueSystemDownload(context, url, name)
+                                }
+                                .setNegativeButton("Cancel", null)
+                                .show()
+                        } else {
+                            enqueueSystemDownload(context, url, name)
+                        }
                     } else {
                         Toast.makeText(context, "Cannot download this link directly", Toast.LENGTH_SHORT).show()
                     }

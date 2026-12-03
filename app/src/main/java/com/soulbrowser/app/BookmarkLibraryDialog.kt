@@ -120,7 +120,7 @@ fun BookmarkLibraryDialog(
                 OutlinedButton(
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val clipText = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                        val clipText = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty()
                         val imported = BookmarkHtmlPort.importNetscapeHtml(clipText)
                         if (imported.isEmpty()) {
                             Toast.makeText(context, "Copy Netscape bookmark HTML first", Toast.LENGTH_SHORT).show()

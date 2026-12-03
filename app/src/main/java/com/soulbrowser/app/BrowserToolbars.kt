@@ -69,8 +69,9 @@ internal fun ZenBottomNavigationPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        val iconTint = if (isDarkMode) workspaceAccent else SoulColors.Lavender
         IconButton(onClick = onOpenSidebar, modifier = Modifier.size(navBtnSize)) {
-            Icon(Icons.Default.ViewSidebar, "Zen Sidebar", tint = workspaceAccent, modifier = Modifier.size(23.dp))
+            Icon(Icons.Default.ViewSidebar, "Zen Sidebar", tint = iconTint, modifier = Modifier.size(23.dp))
         }
 
         IconButton(onClick = onBack, enabled = canStepBack, modifier = Modifier.size(navBtnSize)) {
@@ -113,7 +114,7 @@ internal fun ZenBottomNavigationPill(
             Icon(
                 Icons.Default.Workspaces,
                 "Workspaces (${activeWorkspace.name})",
-                tint = workspaceAccent,
+                tint = iconTint,
                 modifier = Modifier.size(23.dp)
             )
         }

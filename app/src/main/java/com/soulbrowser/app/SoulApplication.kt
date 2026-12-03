@@ -82,6 +82,7 @@ class SoulApplication : Application() {
             runCatching {
                 WebExtensionManager.setGlobalDarkMode(savedSettings.forceDarkWebContent)
                 WebExtensionManager.setBackgroundPlay(savedSettings.backgroundPlayEnabled)
+                WebExtensionManager.setGlobalTextZoom(savedSettings.textSizePercent)
             }
         }
 

@@ -123,6 +123,7 @@ object BrowserSessionEnhancer {
     private val desktopDefaultBySession = WeakHashMap<GeckoSession, Boolean>()
     private val lastDesktopHostBySession = WeakHashMap<GeckoSession, String>()
     private val darkAppliedBySession = WeakHashMap<GeckoSession, Boolean>()
+    private val sessionForceDarkOverrideBySession = WeakHashMap<GeckoSession, Boolean>()
     private val lastReferrerBySession = WeakHashMap<GeckoSession, String?>()
     private val pendingHttpsUpgradeBySession = WeakHashMap<GeckoSession, String>()
     private val recentUpgradesBySession = WeakHashMap<GeckoSession, MutableMap<String, Long>>()
@@ -130,6 +131,24 @@ object BrowserSessionEnhancer {
 
     fun lastReferrerFor(session: GeckoSession?): String? =
         session?.let { lastReferrerBySession[it] }
+
+    @Synchronized
+    fun setSessionForceDarkOverride(session: GeckoSession?, enabled: Boolean?) {
+        if (session == null) return
+        if (enabled == null) {
+            sessionForceDarkOverrideBySession.remove(session)
+        } else {
+            sessionForceDarkOverrideBySession[session] = enabled
+            darkAppliedBySession[session] = enabled
+            WebExtensionManager.setDarkMode(session, enabled)
+        }
+    }
+
+    @Synchronized
+    fun clearForceDarkOverrides() {
+        sessionForceDarkOverrideBySession.clear()
+        darkAppliedBySession.clear()
+    }
 
     @Synchronized
     fun attach(
@@ -195,7 +214,9 @@ object BrowserSessionEnhancer {
             }
 
             if (applyDarkMode) {
-                val desiredDark = (sessionHooks?.forceDarkWebContent == true) || policy.forceDarkMode
+                val explicitOverride = sessionForceDarkOverrideBySession[targetSession]
+                val desiredDark = explicitOverride
+                    ?: ((sessionHooks?.forceDarkWebContent == true) || policy.forceDarkMode)
                 if (desiredDark || darkAppliedBySession[targetSession] == true) {
                     darkAppliedBySession[targetSession] = desiredDark
                     WebExtensionManager.setDarkMode(targetSession, desiredDark)

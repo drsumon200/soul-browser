@@ -39,11 +39,18 @@ object WebExtensionManager {
     @Volatile
     private var backgroundPlayEnabled: Boolean = true
 
+    @Volatile
+    private var textZoomPercent: Int = 100
+
+    @Volatile
+    private var activeSessionRef = WeakReference<GeckoSession>(null)
+
     private val attachedSessions = Collections.newSetFromMap(WeakHashMap<GeckoSession, Boolean>())
     private val pendingSessions = Collections.newSetFromMap(WeakHashMap<GeckoSession, Boolean>())
     private val sessionPorts = WeakHashMap<GeckoSession, WebExtension.Port>()
     private val sessionDarkOverrides = WeakHashMap<GeckoSession, Boolean>()
     private val sessionBgPlayOverrides = WeakHashMap<GeckoSession, Boolean>()
+    private val sessionZoomOverrides = WeakHashMap<GeckoSession, Int>()
 
     fun ensureInstalled(runtime: GeckoRuntime, onReady: ((WebExtension) -> Unit)? = null) {
         installed?.let { ext ->
@@ -69,6 +76,12 @@ object WebExtensionManager {
 
     fun isBackgroundPlayEnabled(): Boolean = backgroundPlayEnabled
 
+    fun getTextZoomPercent(): Int = textZoomPercent
+
+    fun setActiveSession(session: GeckoSession?) {
+        activeSessionRef = WeakReference(session)
+    }
+
     fun setGlobalDarkMode(enabled: Boolean) {
         darkModeEnabled = enabled
         synchronized(this) {
@@ -85,6 +98,15 @@ object WebExtensionManager {
         }
     }
 
+    fun setGlobalTextZoom(percent: Int) {
+        val clamped = percent.coerceIn(75, 175)
+        textZoomPercent = clamped
+        synchronized(this) {
+            sessionZoomOverrides.clear()
+            broadcastGlobalConfig()
+        }
+    }
+
     fun setDarkMode(session: GeckoSession?, enabled: Boolean) {
         if (session == null) {
             setGlobalDarkMode(enabled)
@@ -97,6 +119,22 @@ object WebExtensionManager {
             session = session,
             action = "set_dark_mode",
             payload = JSONObject().put("enabled", enabled)
+        )
+    }
+
+    fun setTextZoom(session: GeckoSession?, percent: Int) {
+        val clamped = percent.coerceIn(75, 175)
+        if (session == null) {
+            setGlobalTextZoom(clamped)
+            return
+        }
+        synchronized(this) {
+            sessionZoomOverrides[session] = clamped
+        }
+        sendSessionCommand(
+            session = session,
+            action = "set_text_zoom",
+            payload = JSONObject().put("percent", clamped)
         )
     }
 
@@ -181,6 +219,10 @@ object WebExtensionManager {
                 "set_background_play" -> {
                     sessionBgPlayOverrides[currentSession] = payload.optBoolean("enabled", backgroundPlayEnabled)
                 }
+                "set_text_zoom" -> {
+                    sessionZoomOverrides[currentSession] =
+                        payload.optInt("percent", textZoomPercent).coerceIn(75, 175)
+                }
             }
         }
 
@@ -204,12 +246,15 @@ object WebExtensionManager {
             }
         }
 
-        val bgPort = backgroundPort
-        if (bgPort != null) {
-            if (runCatching { bgPort.postMessage(message) }.isSuccess) {
-                onReply?.invoke(JSONObject().put("ok", true))
-            } else {
-                backgroundPort = null
+        val isTargetActive = activeSessionRef.get()?.let { it === currentSession } ?: true
+        if (isTargetActive) {
+            val bgPort = backgroundPort
+            if (bgPort != null) {
+                if (runCatching { bgPort.postMessage(message) }.isSuccess) {
+                    onReply?.invoke(JSONObject().put("ok", true))
+                } else {
+                    backgroundPort = null
+                }
             }
         }
     }
@@ -283,22 +328,27 @@ object WebExtensionManager {
     }
 
     private fun buildConfigMessage(session: GeckoSession?): JSONObject {
-        val (dark, darkOverride, bgPlay, bgOverride) = synchronized(this) {
+        val snapshot = synchronized(this) {
             val dOverride = if (session != null) sessionDarkOverrides[session] else null
             val bOverride = if (session != null) sessionBgPlayOverrides[session] else null
+            val zOverride = if (session != null) sessionZoomOverrides[session] else null
             ConfigSnapshot(
                 dark = dOverride ?: darkModeEnabled,
                 darkOverride = dOverride != null,
                 bgPlay = bOverride ?: backgroundPlayEnabled,
-                bgOverride = bOverride != null
+                bgOverride = bOverride != null,
+                textZoom = zOverride ?: textZoomPercent,
+                zoomOverride = zOverride != null
             )
         }
         return JSONObject()
             .put("action", "config_update")
-            .put("darkMode", dark)
-            .put("backgroundPlay", bgPlay)
-            .put("darkSessionOverride", darkOverride)
-            .put("bgPlaySessionOverride", bgOverride)
+            .put("darkMode", snapshot.dark)
+            .put("backgroundPlay", snapshot.bgPlay)
+            .put("textZoomPercent", snapshot.textZoom)
+            .put("darkSessionOverride", snapshot.darkOverride)
+            .put("bgPlaySessionOverride", snapshot.bgOverride)
+            .put("textZoomSessionOverride", snapshot.zoomOverride)
     }
 
     private fun broadcastGlobalConfig() {
@@ -306,6 +356,7 @@ object WebExtensionManager {
             .put("action", "config_update")
             .put("darkMode", darkModeEnabled)
             .put("backgroundPlay", backgroundPlayEnabled)
+            .put("textZoomPercent", textZoomPercent)
         backgroundPort?.let { port ->
             if (runCatching { port.postMessage(msg) }.isFailure) {
                 backgroundPort = null
@@ -324,6 +375,8 @@ object WebExtensionManager {
         val dark: Boolean,
         val darkOverride: Boolean,
         val bgPlay: Boolean,
-        val bgOverride: Boolean
+        val bgOverride: Boolean,
+        val textZoom: Int,
+        val zoomOverride: Boolean
     )
 }
