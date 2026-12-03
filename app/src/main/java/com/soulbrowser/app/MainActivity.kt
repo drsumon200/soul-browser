@@ -470,6 +470,7 @@ private fun SoulApp(
     }
 
     var pendingPrivateAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val privateUnlockLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { res ->
@@ -482,6 +483,10 @@ private fun SoulApp(
     }
 
     fun requestPrivateAccess(action: () -> Unit) {
+        if (AppLockPinStore.hasPin(context)) {
+            pendingPinAction = action
+            return
+        }
         if (BiometricPrivateLock.isDeviceSecured(context)) {
             val intent = BiometricPrivateLock.createUnlockIntent(context)
             if (intent != null) {
@@ -3127,6 +3132,21 @@ private fun SoulApp(
                 },
                 dismissButton = {
                     TextButton(onClick = { createDialog = null }) { Text("Cancel", color = Muted) }
+                }
+            )
+        }
+
+        if (pendingPinAction != null) {
+            AppLockPinVerifyDialog(
+                onVerify = { pin -> AppLockPinStore.verifyPin(context, pin) },
+                onSuccess = {
+                    val act = pendingPinAction
+                    pendingPinAction = null
+                    act?.invoke()
+                },
+                onDismiss = {
+                    pendingPinAction = null
+                    Toast.makeText(context, "Private space authentication cancelled", Toast.LENGTH_SHORT).show()
                 }
             )
         }
