@@ -21,10 +21,10 @@ object GeckoRuntimeProvider {
             val isDebuggable =
                 (appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
             val savedSettings = runCatching { BrowserSettingsStore.load(appContext) }.getOrNull()
-            val colorScheme = if (savedSettings?.isDarkMode == false) {
-                GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
-            } else {
+            val colorScheme = if (savedSettings?.isDarkMode == true) {
                 GeckoRuntimeSettings.COLOR_SCHEME_DARK
+            } else {
+                GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
             }
 
             val settingsBuilder = GeckoRuntimeSettings.Builder()

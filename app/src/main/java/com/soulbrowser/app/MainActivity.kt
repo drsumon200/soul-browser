@@ -1076,6 +1076,9 @@ private fun SoulApp(
             } else {
                 containers.firstOrNull { it.id == workspace.containerId } ?: activeContainer
             }
+        if (containerOverride != null) {
+            activeContainer = container
+        }
         val tab = SoulTab(
             id = UUID.randomUUID().toString(),
             title = if (url == "about:blank") "New Tab" else url,
@@ -1254,6 +1257,7 @@ private fun SoulApp(
                 SoulStore.saveContainers(context, containers)
             }
         requestPrivateAccess {
+            activeContainer = privateContainer
             createTab(url = url, containerOverride = privateContainer)
         }
     }
@@ -1449,23 +1453,58 @@ private fun SoulApp(
         }
     }
 
+    var isAppInBackground by remember { mutableStateOf(false) }
+    val currentTabs by rememberUpdatedState(tabs)
+    val currentContainers by rememberUpdatedState(containers)
+    val currentActiveTab by rememberUpdatedState(activeTab)
+    val currentActiveGeckoView by rememberUpdatedState(activeGeckoView)
+
     val lifecycleOwner = activity as androidx.lifecycle.LifecycleOwner
     DisposableEffect(lifecycleOwner, settings.backgroundPlayEnabled) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
-                    val hasActiveMediaPage = tabs.any { it.session != null && it.url != "about:blank" }
-                    if (settings.backgroundPlayEnabled && hasActiveMediaPage) {
-                        val current = activeTab ?: tabs.firstOrNull { it.session != null && it.url != "about:blank" }
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> {
+                    val privateIds = currentContainers.filter { it.isPrivate }.map { it.id }.toSet()
+                    val active = currentActiveTab
+                    val activeIsPrivate = active?.let { it.containerId in privateIds } == true
+                    val mediaTab = active?.takeIf {
+                        !activeIsPrivate && it.session != null && it.url != "about:blank"
+                    } ?: currentTabs.firstOrNull {
+                        it.session != null && it.url != "about:blank" && it.containerId !in privateIds
+                    }
+                    if (currentSettings.backgroundPlayEnabled && mediaTab != null) {
                         MediaPlaybackService.start(
                             context,
-                            current?.title?.ifBlank { "Ether Browser" } ?: "Ether Browser",
-                            extractDisplayHost(current?.url.orEmpty()).ifBlank { "Background media active" }
+                            mediaTab.title.ifBlank { "Ether Browser" },
+                            extractDisplayHost(mediaTab.url).ifBlank { "Background media active" }
                         )
                     }
                 }
-                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    isAppInBackground = true
+                    val active = currentActiveTab
+                    val activeSession = active?.session
+                    val activeIsPrivate = active?.let { t ->
+                        currentContainers.any { it.id == t.containerId && it.isPrivate }
+                    } == true
+                    val activeIsOnWebPage = active?.url?.let { it != "about:blank" } == true
+                    if (currentSettings.backgroundPlayEnabled && activeSession != null && !activeIsPrivate && activeIsOnWebPage) {
+                        activeSession.setActive(true)
+                        currentActiveGeckoView?.releaseSession()
+                    }
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_START,
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
+                    isAppInBackground = false
                     MediaPlaybackService.stop(context)
+                    val activeSession = currentActiveTab?.session
+                    val gv = currentActiveGeckoView
+                    if (gv != null && activeSession != null && activeSession.isOpen) {
+                        if (gv.session !== activeSession) {
+                            gv.setSession(activeSession)
+                        }
+                        activeSession.setActive(true)
+                    }
                 }
                 else -> {}
             }
@@ -1715,6 +1754,13 @@ private fun SoulApp(
                         if (settings.bottomToolbar && isOnWebPage) {
                             renderOmnibox(true)
                         }
+                        val parsedBottomBarOrder = remember(settings.bottomBarOrder) {
+                            settings.bottomBarOrder
+                                .split(",")
+                                .map { it.trim() }
+                                .filter { it.isNotBlank() && it != "tabs" }
+                                .ifEmpty { DEFAULT_BOTTOM_BAR_ORDER }
+                        }
                         ZenBottomNavigationPill(
                             compactMode = settings.compactMode,
                             isDarkMode = settings.isDarkMode,
@@ -1724,6 +1770,16 @@ private fun SoulApp(
                             activeWorkspace = activeWorkspace,
                             workspaceAccent = workspacePreset.accent,
                             workspaceTabCount = workspaceTabCount,
+                            buttonOrder = parsedBottomBarOrder,
+                            onUpdateOrder = { updatedOrder ->
+                                val normalized = updatedOrder
+                                    .map { it.trim() }
+                                    .filter { it.isNotBlank() && it != "tabs" }
+                                    .ifEmpty { DEFAULT_BOTTOM_BAR_ORDER }
+                                val next = settings.copy(bottomBarOrder = normalized.joinToString(","))
+                                settings = next
+                                BrowserSettingsStore.save(context, next)
+                            },
                             onOpenSidebar = {
                                 showZenSidebar = true
                                 triggerHapticTick()
@@ -1905,7 +1961,8 @@ private fun SoulApp(
                                     onOpenMenu = { showMoreMenu = true },
                                     onOpenSidebar = { showZenSidebar = true },
                                     onOpenPrivacyShield = { showPrivacyShield = true },
-                                    trackersBlocked = AdblockFilterEngine.totalBlocked()
+                                    trackersBlocked = AdblockFilterEngine.totalBlocked(),
+                                    isPrivateMode = isActivePrivate
                                 )
                             } else if (splitViewState.isEnabled && splitViewState.secondaryTabId != null) {
                                 val secondaryTab = tabs.firstOrNull { it.id == splitViewState.secondaryTabId }
@@ -1949,7 +2006,7 @@ private fun SoulApp(
                                         },
                                         update = { geckoView ->
                                             activeGeckoView = geckoView
-                                            if (geckoView.session !== activeSession) {
+                                            if (!isAppInBackground && geckoView.session !== activeSession) {
                                                 geckoView.releaseSession()
                                                 geckoView.coverUntilFirstPaint(if (settings.isDarkMode) 0xFF140D26.toInt() else 0xFFF8FAFC.toInt())
                                                 geckoView.setSession(activeSession)

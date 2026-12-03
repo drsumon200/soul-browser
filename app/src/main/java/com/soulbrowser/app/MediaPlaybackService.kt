@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 
 class MediaPlaybackService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
@@ -18,16 +19,17 @@ class MediaPlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        if (intent == null || intent.action == ACTION_STOP) {
+            runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
             stopSelf()
             return START_NOT_STICKY
         }
 
-        val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Ether Browser" }
-        val host = intent?.getStringExtra(EXTRA_HOST).orEmpty().ifBlank { "Background media playback" }
+        val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Ether Browser" }
+        val host = intent.getStringExtra(EXTRA_HOST).orEmpty().ifBlank { "Background media playback" }
         startForegroundMedia(title, host)
         acquireWakeLock()
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startForegroundMedia(title: String, host: String) {
@@ -88,6 +90,7 @@ class MediaPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
         runCatching {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         }
